@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useAuth, ROLE_LABELS, type AppRole } from "@/lib/auth";
 import { isHrManager } from "@/lib/permissions";
 import { formatDate } from "@/lib/format";
-import { Plus, X, Download, FileText, CheckCircle2, XCircle, Users, Trash2, RotateCcw } from "lucide-react";
+import { Plus, X, Download, FileText, CheckCircle2, XCircle, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authed/hr")({
   head: () => ({
@@ -27,9 +27,7 @@ function HrRoute() {
   return <HrPage />;
 }
 
-const TABS = ["Directory", "My Leave", "Approvals", "Leave Records", "Leave Balances", "Payslips"] as const;
-
-type GenderFilter = "all" | "female" | "male" | "unset";
+type Tab = "My HR" | "Approvals" | "Staff";
 
 function money(n: number, currency = "KES") {
   return `${currency} ` + Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -39,10 +37,11 @@ function HrPage() {
   const { user, isAdmin, roles: myRoles } = useAuth();
   const isDirector = myRoles.includes("director");
   const isHrMgr = isHrManager(myRoles);
-  // Directory (the full staff/employee list) is restricted to Admin,
-  // Accountant and Director — everyone else lands on their own leave tab.
-  const [tab, setTab] = useState<(typeof TABS)[number]>(isHrMgr ? "Directory" : "My Leave");
-  const [genderFilter, setGenderFilter] = useState<GenderFilter>("all");
+  // The staff list is for HR managers; directors and admins also see leave history there.
+  const seesStaff = isHrMgr || isAdmin || isDirector;
+  const [tab, setTab] = useState<Tab>(seesStaff ? "Staff" : "My HR");
+  const [search, setSearch] = useState("");
+  const [showHistory, setShowHistory] = useState(false);
 
   const [profiles, setProfiles] = useState<any[]>([]);
   // Everyone a leave request can nominate as reliever (any staff member, any role).
@@ -53,8 +52,6 @@ function HrPage() {
   const [leaveTypes, setLeaveTypes] = useState<any[]>([]);
   const [myRequests, setMyRequests] = useState<any[]>([]);
   const [myBalances, setMyBalances] = useState<any[]>([]);
-  const [allBalances, setAllBalances] = useState<any[]>([]);
-  const [balanceFilter, setBalanceFilter] = useState("");
   const [pendingApprovals, setPendingApprovals] = useState<any[]>([]);
   const [leaveRecords, setLeaveRecords] = useState<any[]>([]);
   const [myPayslips, setMyPayslips] = useState<any[]>([]);
@@ -89,7 +86,6 @@ function HrPage() {
     setEmployment(Object.fromEntries((he.data ?? []).map((e: any) => [e.employee_id, e])));
     setLeaveTypes(lt.data ?? []);
     setMyBalances((bal.data ?? []).filter((b: any) => b.employee_id === user?.id));
-    setAllBalances(isAdmin ? (bal.data ?? []) : []);
     setMyRequests((lr.data ?? []).filter((r: any) => r.employee_id === user?.id));
     setLeaveRecords((lr.data ?? []).filter((r: any) => ["approved", "rejected"].includes(r.status)));
     setPendingApprovals((lr.data ?? []).filter((r: any) => {
@@ -103,11 +99,6 @@ function HrPage() {
   }
   useEffect(() => { if (user) load(); }, [user?.id, isAdmin, isDirector]);
 
-  const canApproveAny = useMemo(() => {
-    if (isAdmin || isDirector || pendingApprovals.length > 0) return true;
-    return Object.values(employment).some((e: any) => e.manager_id === user?.id);
-  }, [employment, isAdmin, isDirector, pendingApprovals.length, user?.id]);
-
   // Gender-restricted leave types (maternity/paternity) are only offered to
   // employees whose recorded gender matches. No gender on file = not offered.
   const myGender: string | undefined = user ? employment[user.id]?.gender : undefined;
@@ -117,16 +108,13 @@ function HrPage() {
   );
   const hiddenRestrictedTypes = leaveTypes.length - eligibleLeaveTypes.length;
 
-  const genderOf = (id: string): "female" | "male" | "unset" => (employment[id]?.gender as any) || "unset";
-  const genderCounts = useMemo(() => {
-    const c = { female: 0, male: 0, unset: 0 };
-    profiles.forEach(p => { c[genderOf(p.id)]++; });
-    return c;
-  }, [profiles, employment]);
-  const visibleProfiles = useMemo(
-    () => (isHrMgr && genderFilter !== "all" ? profiles.filter(p => genderOf(p.id) === genderFilter) : profiles),
-    [profiles, employment, genderFilter, isHrMgr]
-  );
+  const nameOf = (id?: string | null) => profiles.find(p => p.id === id)?.full_name;
+  const typeOf = (id: string) => leaveTypes.find(t => t.id === id)?.name || "Leave";
+  const q = search.trim().toLowerCase();
+  const staff = profiles.filter(p => !q || [p.full_name, p.job_title, p.department].some(v => String(v ?? "").toLowerCase().includes(q)));
+  const tabs: Tab[] = ["My HR", ...(pendingApprovals.length ? ["Approvals" as const] : []), ...(seesStaff ? ["Staff" as const] : [])];
+  // Approvals disappears once the last request is decided.
+  const current: Tab = tabs.includes(tab) ? tab : "My HR";
 
   async function submitLeaveRequest(e: React.FormEvent) {
     e.preventDefault();
@@ -180,24 +168,6 @@ function HrPage() {
     }
   }
 
-  // Admin/Director only: restore an employee's used days for this year to the
-  // full entitlement (one leave type, or all). History is kept; the days just
-  // stop counting. A reason is required and is shown to the employee.
-  async function resetLeaveBalance(employeeId: string, employeeName: string, leaveTypeId?: string, typeName?: string) {
-    const scope = leaveTypeId ? `${typeName ?? "these"} days` : "all leave days";
-    const reason = window.prompt(`Reset ${scope} used by ${employeeName} this year back to the full entitlement?\n\nEnter a reason (kept on record and shown to the employee):`);
-    if (reason === null) return;
-    if (!reason.trim()) { toast.error("A reason is required to reset leave days"); return; }
-    setBusy(true);
-    const { data, error } = await (supabase as any).rpc("reset_leave_balance", {
-      _employee_id: employeeId, _leave_type_id: leaveTypeId ?? null, _reason: reason.trim(),
-    });
-    setBusy(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success(Number(data) > 0 ? `Leave days reset for ${employeeName}` : "Nothing to reset — no used days this year");
-    await load();
-  }
-
   async function downloadPayslip(path: string) {
     await openStoredFile("payslips", path, 60);
   }
@@ -210,65 +180,18 @@ function HrPage() {
       </div>
 
       <div className="flex flex-wrap gap-1 border-b">
-        {TABS.filter(t => (t !== "Approvals" || canApproveAny) && (t !== "Directory" || isHrMgr) && (t !== "Leave Records" || isHrMgr || isAdmin || isDirector) && (t !== "Leave Balances" || isAdmin)).map(t => (
-          <button key={t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm border-b-2 transition-colors ${tab === t ? "border-primary text-primary font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-            {t}{t === "Approvals" && pendingApprovals.length > 0 ? ` (${pendingApprovals.length})` : ""}{t === "Leave Records" ? ` (${leaveRecords.length})` : ""}
+        {tabs.map(t => (
+          <button key={t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm border-b-2 transition-colors ${current === t ? "border-primary text-primary font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+            {t}{t === "Approvals" ? ` (${pendingApprovals.length})` : ""}
           </button>
         ))}
       </div>
 
       {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
 
-      {!loading && tab === "Directory" && isHrMgr && (
-        <div className="grid gap-3">
-          {isHrMgr && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-muted-foreground">Filter by gender:</span>
-              {([
-                ["all", `All (${profiles.length})`],
-                ["female", `Female · maternity eligible (${genderCounts.female})`],
-                ["male", `Male · paternity eligible (${genderCounts.male})`],
-                ["unset", `Not set (${genderCounts.unset})`],
-              ] as [GenderFilter, string][]).map(([v, label]) => (
-                <button key={v} onClick={() => setGenderFilter(v)} className={`px-2.5 py-1 rounded-full border ${genderFilter === v ? "bg-primary text-primary-foreground border-primary" : "bg-background hover:border-primary/50"}`}>{label}</button>
-              ))}
-            </div>
-          )}
-          {visibleProfiles.length === 0 && <div className="py-8 text-center text-sm text-muted-foreground">No employees match this filter.</div>}
-          {visibleProfiles.map(p => {
-            const emp = employment[p.id];
-            const manager = emp?.manager_id ? profiles.find(m => m.id === emp.manager_id) : null;
-            return (
-              <Link key={p.id} to="/hr/$id" params={{ id: p.id }} className="group bg-card border rounded-lg p-4 hover:border-primary/50 transition-colors block">
-                <div className="flex flex-wrap justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold group-hover:text-primary">{p.full_name || "Unnamed"}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {p.job_title || "—"} · {p.department || "No department"}
-                      {manager && <> · Reports to {manager.full_name}</>}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1 items-center">
-                    {(rolesByUser[p.id] || []).map(r => (
-                      <span key={r} className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary">{ROLE_LABELS[r as AppRole] || r}</span>
-                    ))}
-                    {isHrMgr && emp?.gender && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-muted capitalize">{emp.gender}</span>
-                    )}
-                    {emp?.employment_status && emp.employment_status !== "active" && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">{emp.employment_status.replace("_", " ")}</span>
-                    )}
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-
-      {!loading && tab === "My Leave" && (
-        <div className="space-y-4">
-          <div className="grid sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      {!loading && current === "My HR" && (
+        <div className="space-y-4 max-w-3xl">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {myBalances.map(b => (
               <div key={b.leave_type_id} className="bg-card border rounded-lg p-3">
                 <div className="text-xs text-muted-foreground">{b.leave_type_name}</div>
@@ -278,218 +201,116 @@ function HrPage() {
             ))}
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {user && <Link to="/hr/$id" params={{ id: user.id }} className="text-sm text-primary hover:underline">My details and documents</Link>}
             <button onClick={() => setReqOpen(true)} className="h-9 px-3 rounded-md bg-primary text-primary-foreground text-sm inline-flex items-center gap-2">
               <Plus className="h-4 w-4" /> Request leave
             </button>
           </div>
 
-          <div className="bg-card border rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/40 text-left text-xs text-muted-foreground border-b">
-                  <tr><th className="py-2 px-3">Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Notes</th><th></th></tr>
-                </thead>
-                <tbody>
-                  {myRequests.length === 0 && <tr><td colSpan={6} className="py-10 text-center text-muted-foreground">No leave requests yet.</td></tr>}
-                  {myRequests.map(r => (
-                    <tr key={r.id} className="border-b last:border-0">
-                      <td className="py-2 px-3">{leaveTypes.find(t => t.id === r.leave_type_id)?.name || "—"}</td>
-                      <td className="text-xs">{formatDate(r.start_date)} – {formatDate(r.end_date)}</td>
-                      <td>{r.days}</td>
-                      <td><StatusBadge status={r.status} /></td>
-                      <td className="text-xs text-muted-foreground max-w-[16rem] truncate">{r.decision_notes || r.reason || "—"}</td>
-                      <td className="text-right pr-3">
-                        {r.status === "pending" && (
-                          <button onClick={() => cancelRequest(r.id)} className="text-destructive text-xs">Cancel</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <section className="bg-card border rounded-lg p-4">
+            <h2 className="font-semibold">My leave requests</h2>
+            <div className="divide-y">
+              {myRequests.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">No leave requests yet.</div>}
+              {myRequests.map(r => (
+                <div key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <div className="min-w-0">
+                    <div>{typeOf(r.leave_type_id)} · {formatDate(r.start_date)} – {formatDate(r.end_date)} ({r.days}d)</div>
+                    {(r.decision_notes || r.reason) && <div className="text-xs text-muted-foreground break-words">{r.decision_notes || r.reason}</div>}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <StatusBadge status={r.status} />
+                    {r.status === "pending" && <button onClick={() => cancelRequest(r.id)} className="text-destructive text-xs">Cancel</button>}
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
+          </section>
+
+          <section className="bg-card border rounded-lg p-4">
+            <h2 className="font-semibold">My payslips</h2>
+            <div className="divide-y">
+              {myPayslips.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">No payslips published yet.</div>}
+              {myPayslips.map(s => (
+                <div key={s.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <div className="inline-flex items-center gap-2"><FileText className="h-4 w-4 text-muted-foreground" />{new Date(s.period).toLocaleDateString("en-KE", { month: "long", year: "numeric" })} · Gross {money(s.gross_pay)} · Net {money(s.net_pay)}</div>
+                  {s.file_path && <button onClick={() => downloadPayslip(s.file_path)} className="text-primary text-xs inline-flex items-center gap-1"><Download className="h-3 w-3" />Download</button>}
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       )}
 
-      {!loading && tab === "Approvals" && (
-        <div className="bg-card border rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/40 text-left text-xs text-muted-foreground border-b">
-                <tr><th className="py-2 px-3">Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Reliever</th><th>Client work transferred</th><th className="w-64"></th></tr>
-              </thead>
-              <tbody>
-                {pendingApprovals.length === 0 && <tr><td colSpan={8} className="py-10 text-center text-muted-foreground">No pending requests.</td></tr>}
-                {pendingApprovals.map(r => (
-                  <tr key={r.id} className="border-b last:border-0 align-top">
-                    <td className="py-2 px-3">{r.profiles?.full_name || "—"}</td>
-                    <td>{leaveTypes.find(t => t.id === r.leave_type_id)?.name || "—"}</td>
-                    <td className="text-xs">{formatDate(r.start_date)} – {formatDate(r.end_date)}</td>
-                    <td>{r.days}</td>
-                    <td className="text-xs text-muted-foreground max-w-[12rem] truncate">{r.reason || "—"}<div className="mt-1 font-medium text-primary">{r.status === "reliever_approved" ? "Director approval" : "Reliever review"}</div></td>
-                    <td>{profiles.find(p => p.id === r.reliever_id)?.full_name || "—"}</td>
-                    <td className="text-xs">{r.status === "reliever_approved" || r.status === "approved" ? `${r.transferred_tasks_count ?? 0} tasks, ${r.transferred_tax_returns_count ?? 0} tax returns, ${r.transferred_milestones_count ?? 0} milestones` : "Pending reliever review"}</td>
-                    <td className="py-2 pr-3">
-                      <div className="flex flex-col gap-1">
-                        <input
-                          placeholder="Note (optional)"
-                          value={decideNotes[r.id] || ""}
-                          onChange={e => setDecideNotes({ ...decideNotes, [r.id]: e.target.value })}
-                          className="h-8 px-2 rounded-md border bg-background text-xs"
-                        />
-                        <div className="flex gap-2">
-                          <button disabled={busy} onClick={() => decide(r.id, true)} className="h-7 px-2 rounded-md bg-emerald-600 text-white text-xs inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" />{r.status === "reliever_approved" ? "Director approve & hand over" : "Reliever approve"}</button>
-                          <button disabled={busy} onClick={() => decide(r.id, false)} className="h-7 px-2 rounded-md bg-destructive text-destructive-foreground text-xs inline-flex items-center gap-1"><XCircle className="h-3 w-3" />Reject</button>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {!loading && tab === "Leave Records" && (isHrMgr || isAdmin || isDirector) && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-semibold">Approved / declined leave requests</h2>
-              <p className="text-xs text-muted-foreground">Records include the reliever and client-work handover totals for audit purposes.</p>
-            </div>
-            <button onClick={() => downloadLeaveRecordsCsv(leaveRecords, profiles, leaveTypes)} className="h-9 px-3 rounded-md border text-sm inline-flex items-center gap-2">
-              <Download className="h-4 w-4" /> Export CSV
-            </button>
-          </div>
-          <div className="bg-card border rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/40 text-left text-xs text-muted-foreground border-b">
-                  <tr><th className="py-2 px-3">Employee</th><th>Reliever</th><th>Leave type</th><th>Dates</th><th>Days</th><th>Client tasks transferred</th><th>Tax returns transferred</th><th>Service milestones transferred</th><th>Final status</th><th>Decision date</th><th>Decision notes</th><th className="w-12">Delete</th></tr>
-                </thead>
-                <tbody>
-                  {leaveRecords.length === 0 && <tr><td colSpan={12} className="py-10 text-center text-muted-foreground">No approved or declined leave requests yet.</td></tr>}
-                  {leaveRecords.map(r => (
-                    <tr key={r.id} className="border-b last:border-0 align-top">
-                      <td className="py-2 px-3">{profiles.find(p => p.id === r.employee_id)?.full_name || r.profiles?.full_name || "—"}</td>
-                      <td>{profiles.find(p => p.id === r.reliever_id)?.full_name || "—"}</td>
-                      <td>{leaveTypes.find(t => t.id === r.leave_type_id)?.name || "—"}</td>
-                      <td className="whitespace-nowrap text-xs">{formatDate(r.start_date)} – {formatDate(r.end_date)}</td>
-                      <td>
-                        {r.days}
-                        {r.balance_reset_at && <div className="text-[10px] text-muted-foreground" title={r.balance_reset_reason ?? undefined}>reset {formatDate(r.balance_reset_at)}</div>}
-                      </td>
-                      <td>{r.transferred_tasks_count ?? 0}</td>
-                      <td>{r.transferred_tax_returns_count ?? 0}</td>
-                      <td>{r.transferred_milestones_count ?? 0}</td>
-                      <td><StatusBadge status={r.status} /></td>
-                      <td className="whitespace-nowrap text-xs">{r.decided_at ? new Date(r.decided_at).toLocaleString("en-KE") : "—"}</td>
-                      <td className="text-xs max-w-[14rem]">{r.decision_notes || r.reliever_decision_notes || "—"}</td>
-                      <td className="py-2 px-2 text-center">
-                        <button type="button" disabled={busy} onClick={() => deleteLeaveRecord(r.id)} title="Delete leave record" aria-label={`Delete leave record for ${profiles.find(p => p.id === r.employee_id)?.full_name || "employee"}`} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-destructive hover:bg-destructive/10 disabled:opacity-50">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {!loading && tab === "Leave Balances" && isAdmin && (() => {
-        const byEmployee = new Map<string, any[]>();
-        allBalances.forEach(b => { (byEmployee.get(b.employee_id) ?? byEmployee.set(b.employee_id, []).get(b.employee_id)!).push(b); });
-        const q = balanceFilter.trim().toLowerCase();
-        const people = profiles.filter(p => byEmployee.has(p.id) && (!q || String(p.full_name ?? "").toLowerCase().includes(q)));
-        return (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-semibold">Leave balances — {new Date().getFullYear()}</h2>
-                <p className="text-xs text-muted-foreground">Reset restores the full entitlement for this year. The leave history stays on record; the days just stop counting. To remove a wrongly recorded request, use Leave Records → Delete.</p>
+      {!loading && current === "Approvals" && (
+        <div className="space-y-3 max-w-3xl">
+          {pendingApprovals.map(r => (
+            <div key={r.id} className="bg-card border rounded-lg p-4 space-y-2 text-sm">
+              <div className="flex flex-wrap justify-between gap-2">
+                <div className="font-semibold">{r.profiles?.full_name || nameOf(r.employee_id) || "—"}</div>
+                <span className="text-xs font-medium text-primary">{r.status === "reliever_approved" ? "Step 2: director approval" : "Step 1: reliever accepts"}</span>
               </div>
-              <input placeholder="Filter employees…" value={balanceFilter} onChange={e => setBalanceFilter(e.target.value)} className="h-9 w-56 px-3 rounded-md border bg-background text-sm" />
+              <div>{typeOf(r.leave_type_id)} · {formatDate(r.start_date)} – {formatDate(r.end_date)} ({r.days}d)</div>
+              <div className="text-xs text-muted-foreground break-words">Reliever: {nameOf(r.reliever_id) || "—"}{r.reason ? ` · Reason: ${r.reason}` : ""}{r.reliever_decision_notes ? ` · Reliever's note: ${r.reliever_decision_notes}` : ""}</div>
+              {r.status === "reliever_approved" && <div className="text-xs text-muted-foreground">Handed over: {handover(r)}</div>}
+              <div className="flex flex-wrap gap-2">
+                <input placeholder="Note (optional)" value={decideNotes[r.id] || ""} onChange={e => setDecideNotes({ ...decideNotes, [r.id]: e.target.value })} className="h-9 px-3 rounded-md border bg-background text-sm w-full sm:w-auto sm:flex-1" />
+                <button disabled={busy} onClick={() => decide(r.id, true)} className="h-9 px-3 rounded-md bg-emerald-600 text-white text-sm inline-flex items-center gap-1"><CheckCircle2 className="h-4 w-4" />Approve</button>
+                <button disabled={busy} onClick={() => decide(r.id, false)} className="h-9 px-3 rounded-md bg-destructive text-destructive-foreground text-sm inline-flex items-center gap-1"><XCircle className="h-4 w-4" />Reject</button>
+              </div>
             </div>
-            <div className="bg-card border rounded-lg overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/40 text-left text-xs text-muted-foreground border-b">
-                  <tr><th className="py-2 px-3">Employee</th><th className="py-2 px-3">Used / entitled days</th><th className="py-2 px-3 w-32"></th></tr>
-                </thead>
-                <tbody>
-                  {people.length === 0 && <tr><td colSpan={3} className="py-8 text-center text-muted-foreground">No employees match.</td></tr>}
-                  {people.map(p => {
-                    const rows = byEmployee.get(p.id) ?? [];
-                    const anyUsed = rows.some(b => Number(b.used_days) > 0);
-                    return (
-                      <tr key={p.id} className="border-b last:border-0 align-top">
-                        <td className="py-2 px-3 font-medium">{p.full_name || "—"}</td>
-                        <td className="py-2 px-3">
-                          <div className="flex flex-wrap gap-2">
-                            {rows.map(b => {
-                              const used = Number(b.used_days);
-                              return (
-                                <span key={b.leave_type_id} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs">
-                                  {b.leave_type_name}: <span className={used > 0 ? "font-semibold" : "text-muted-foreground"}>{used}</span> / {Number(b.entitled_days)}
-                                  {used > 0 && (
-                                    <button type="button" disabled={busy} onClick={() => resetLeaveBalance(p.id, p.full_name || "this employee", b.leave_type_id, b.leave_type_name)} title={`Reset ${b.leave_type_name} days`} aria-label={`Reset ${b.leave_type_name} days for ${p.full_name}`} className="text-muted-foreground hover:text-primary disabled:opacity-50">
-                                      <RotateCcw className="h-3 w-3" />
-                                    </button>
-                                  )}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </td>
-                        <td className="py-2 px-3 text-right">
-                          {anyUsed && (
-                            <button type="button" disabled={busy} onClick={() => resetLeaveBalance(p.id, p.full_name || "this employee")} className="h-8 px-3 rounded-md border text-xs inline-flex items-center gap-1.5 hover:border-primary hover:text-primary disabled:opacity-50">
-                              <RotateCcw className="h-3.5 w-3.5" /> Reset all
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        );
-      })()}
+          ))}
+        </div>
+      )}
 
-      {!loading && tab === "Payslips" && (
-        <div className="bg-card border rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/40 text-left text-xs text-muted-foreground border-b">
-                <tr><th className="py-2 px-3">Period</th><th>Gross</th><th>Net</th><th></th></tr>
-              </thead>
-              <tbody>
-                {myPayslips.length === 0 && <tr><td colSpan={4} className="py-10 text-center text-muted-foreground">No payslips published yet.</td></tr>}
-                {myPayslips.map(s => (
-                  <tr key={s.id} className="border-b last:border-0">
-                    <td className="py-2 px-3 inline-flex items-center gap-2"><FileText className="h-4 w-4 text-muted-foreground" />{new Date(s.period).toLocaleDateString("en-KE", { month: "long", year: "numeric" })}</td>
-                    <td>{money(s.gross_pay)}</td>
-                    <td>{money(s.net_pay)}</td>
-                    <td className="text-right pr-3">
-                      {s.file_path && (
-                        <button onClick={() => downloadPayslip(s.file_path)} className="text-primary text-xs inline-flex items-center gap-1"><Download className="h-3 w-3" />Download</button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      {!loading && current === "Staff" && (
+        <div className="space-y-3 max-w-3xl">
           {isHrMgr && (
-            <div className="p-3 border-t text-xs text-muted-foreground inline-flex items-center gap-2">
-              <Users className="h-3.5 w-3.5" /> To publish a payslip for someone, open their record from the Directory tab.
+            <>
+              <input type="search" placeholder="Search staff…" value={search} onChange={e => setSearch(e.target.value)} className="h-9 w-full sm:w-72 px-3 rounded-md border bg-background text-sm" />
+              <div className="bg-card border rounded-lg divide-y">
+                {staff.length === 0 && <div className="py-8 text-center text-sm text-muted-foreground">No staff match.</div>}
+                {staff.map(p => {
+                  const emp = employment[p.id];
+                  const detail = [p.job_title, p.department].filter(Boolean).join(" · ") || (rolesByUser[p.id] || []).map(r => ROLE_LABELS[r as AppRole] || r).join(", ");
+                  return (
+                    <Link key={p.id} to="/hr/$id" params={{ id: p.id }} className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-muted/40">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium">{p.full_name || "Unnamed"}</div>
+                        <div className="text-xs text-muted-foreground">{detail}</div>
+                      </div>
+                      {emp?.employment_status && emp.employment_status !== "active" && (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">{emp.employment_status.replace("_", " ")}</span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button onClick={() => setShowHistory(v => !v)} aria-expanded={showHistory} className="text-sm text-primary hover:underline">{showHistory ? "Hide" : "Show"} leave history ({leaveRecords.length})</button>
+            {showHistory && (
+              <button onClick={() => downloadLeaveRecordsCsv(leaveRecords, profiles, leaveTypes)} className="h-9 px-3 rounded-md border text-sm inline-flex items-center gap-2"><Download className="h-4 w-4" /> Export CSV</button>
+            )}
+          </div>
+          {showHistory && (
+            <div className="bg-card border rounded-lg divide-y">
+              {leaveRecords.length === 0 && <div className="py-8 text-center text-sm text-muted-foreground">No approved or declined leave yet.</div>}
+              {leaveRecords.map(r => (
+                <div key={r.id} className="px-4 py-3 flex items-start justify-between gap-3 text-sm">
+                  <div className="min-w-0">
+                    <div className="font-medium">{nameOf(r.employee_id) || r.profiles?.full_name || "—"}</div>
+                    <div>{typeOf(r.leave_type_id)} · {formatDate(r.start_date)} – {formatDate(r.end_date)} ({r.days}d)</div>
+                    <div className="text-xs text-muted-foreground break-words">Reliever: {nameOf(r.reliever_id) || "—"} · Handed over: {handover(r)}{r.decision_notes || r.reliever_decision_notes ? ` · ${r.decision_notes || r.reliever_decision_notes}` : ""}{r.balance_reset_at ? ` · Days reset ${formatDate(r.balance_reset_at)}` : ""}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <StatusBadge status={r.status} />
+                    <button type="button" disabled={busy} onClick={() => deleteLeaveRecord(r.id)} title="Archive leave record" aria-label={`Archive leave record for ${nameOf(r.employee_id) || "employee"}`} className="p-1 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -528,6 +349,8 @@ function HrPage() {
     </div>
   );
 }
+
+const handover = (r: any) => `${r.transferred_tasks_count ?? 0} tasks, ${r.transferred_tax_returns_count ?? 0} tax returns, ${r.transferred_milestones_count ?? 0} project steps`;
 
 function downloadLeaveRecordsCsv(records: any[], profiles: any[], leaveTypes: any[]) {
   const headers = ["Employee", "Employee ID", "Reliever", "Reliever ID", "Leave Type", "Start Date", "End Date", "Days", "Status", "Reason", "Reliever Decision Notes", "Director/Admin Decision Notes", "Client Tasks Transferred", "Tax Returns Transferred", "Service Milestones Transferred", "Decision Date", "Request Date"];
