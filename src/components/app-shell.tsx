@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Users, ClipboardCheck, Receipt, Lightbulb,
   ListTodo, Megaphone, FolderOpen, CalendarDays, UserCog, Settings,
   LogOut, Menu, History, Wallet, Monitor, Landmark, Wallet2, Briefcase,
-  Contact, MessageSquare, Link2, PanelLeftClose, PanelLeftOpen, X,
+  Contact, MessageSquare, Link2, PanelLeftClose, PanelLeftOpen, X, ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -25,7 +25,8 @@ type NavLink = { to: string; label: string; icon: LucideIcon };
 // Sidebar order is defined here, top to bottom. Who sees each entry is NOT
 // decided here — it comes from ROLE_ACCESS in @/lib/permissions (via
 // NAV_MODULE_BY_PATH), so a role with no rights never sees the entry.
-const NAV: { section: string; links: NavLink[] }[] = [
+// A foldable section starts closed, and opens by itself when you are on one of its pages.
+const NAV: { section: string; foldable?: boolean; links: NavLink[] }[] = [
   { section: "Work", links: [
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { to: "/clients", label: "Clients", icon: Users },
@@ -46,6 +47,8 @@ const NAV: { section: string; links: NavLink[] }[] = [
   { section: "Office", links: [
     { to: "/accounts", label: "Accounts", icon: Wallet },
     { to: "/hr", label: "HR & Employees", icon: Contact },
+  ] },
+  { section: "More", foldable: true, links: [
     { to: "/announcements", label: "Announcements", icon: Megaphone },
     { to: "/quick-links", label: "Quick Links", icon: Link2 },
     { to: "/team", label: "Team", icon: UserCog },
@@ -63,6 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);           // phone/tablet drawer
   const [collapsed, setCollapsed] = useState(false); // desktop icon rail
+  const [moreOpen, setMoreOpen] = useState(false);
   const chatUnread = useChatUnreadCount();
   // Marks incoming chat messages as delivered while the app is open (the second grey tick).
   useChatDelivery();
@@ -117,9 +121,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 py-2">
-          {sections.map((section) => (
+          {sections.map((section) => {
+            const headingClass = "px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/50";
+            const expanded = !section.foldable || moreOpen || section.links.some((l) => isActivePath(pathname, l.to));
+            return (
             <div key={section.section} className="mb-1">
-              <div className={`px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/50 ${hideWhenRail}`}>{section.section}</div>
+              {section.foldable ? (
+                <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={expanded} className={`${headingClass} w-full flex items-center justify-between py-2 lg:py-1 hover:text-sidebar-accent-foreground ${hideWhenRail}`}>
+                  {section.section}
+                  <ChevronDown aria-hidden className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
+                </button>
+              ) : (
+                <div className={`${headingClass} ${hideWhenRail}`}>{section.section}</div>
+              )}
               {collapsed && <div className="hidden lg:block mx-2 my-1 border-t border-sidebar-border" />}
               {section.links.map(({ to, label, icon: Icon }) => {
                 const active = isActivePath(pathname, to);
@@ -130,7 +144,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     title={collapsed ? label : undefined}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setOpen(false)}
-                    className={`relative flex items-center gap-3 rounded-md px-3 py-2.5 lg:py-1 text-sm font-medium whitespace-nowrap ${collapsed ? "lg:justify-center lg:px-0 lg:py-2" : ""} ${active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"}`}
+                    // The icon rail has no heading to unfold, so it always shows every icon.
+                    className={`relative ${expanded ? "flex" : collapsed ? "hidden lg:flex" : "hidden"} items-center gap-3 rounded-md px-3 py-2.5 lg:py-1 text-sm font-medium whitespace-nowrap ${collapsed ? "lg:justify-center lg:px-0 lg:py-2" : ""} ${active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"}`}
                   >
                     {active && <span aria-hidden className="absolute left-0 inset-y-1.5 w-0.5 rounded-full bg-accent" />}
                     <Icon className="h-4 w-4 shrink-0" />
@@ -140,7 +155,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="shrink-0 border-t border-sidebar-border p-2">
