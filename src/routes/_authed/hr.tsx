@@ -90,8 +90,9 @@ function HrPage() {
     setLeaveRecords((lr.data ?? []).filter((r: any) => ["approved", "rejected"].includes(r.status)));
     setPendingApprovals((lr.data ?? []).filter((r: any) => {
       if (r.employee_id === user?.id) return false;
-      if (r.status === "pending") return r.reliever_id === user?.id || isAdmin;
-      if (r.status === "reliever_approved") return isDirector || isAdmin;
+      // Matches the database: only the reliever takes step one.
+      if (r.status === "pending") return r.reliever_id === user?.id;
+      if (r.status === "reliever_approved") return isAdmin;
       return false;
     }));
     setMyPayslips((ps.data ?? []).filter((s: any) => s.employee_id === user?.id));
