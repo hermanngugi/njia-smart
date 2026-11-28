@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useAuth, ROLE_LABELS, type AppRole } from "@/lib/auth";
 import { isHrManager } from "@/lib/permissions";
 import { formatDate } from "@/lib/format";
-import { ArrowLeft, Upload, Download, Trash2, FileText, Plus, X } from "lucide-react";
+import { ArrowLeft, Upload, Download, Trash2, FileText, Plus, X, RotateCcw } from "lucide-react";
 
 export const Route = createFileRoute("/_authed/hr/$id")({ component: EmployeeHrPage });
 
@@ -34,6 +34,7 @@ function EmployeeHrPage() {
   const [docs, setDocs] = useState<any[]>([]);
   const [leave, setLeave] = useState<any[]>([]);
   const [payslips, setPayslips] = useState<any[]>([]);
+  const [balances, setBalances] = useState<any[]>([]);
 
   const [busy, setBusy] = useState(false);
   const [docTitle, setDocTitle] = useState("");
@@ -45,7 +46,7 @@ function EmployeeHrPage() {
   const payslipFileRef = useRef<HTMLInputElement>(null);
 
   async function load() {
-    const [p, ur, he, allProfiles, d, lr, ps] = await Promise.all([
+    const [p, ur, he, allProfiles, d, lr, ps, bal] = await Promise.all([
       supabase.from("profiles").select("*").eq("id", id).maybeSingle(),
       supabase.from("user_roles").select("role").eq("user_id", id),
       supabase.from("hr_employment").select("*").eq("employee_id", id).maybeSingle(),
@@ -53,6 +54,7 @@ function EmployeeHrPage() {
       supabase.from("hr_documents").select("*").eq("employee_id", id).order("created_at", { ascending: false }),
       supabase.from("leave_requests").select("*, leave_types(name)").eq("employee_id", id).order("created_at", { ascending: false }),
       supabase.from("payslips").select("*").eq("employee_id", id).order("period", { ascending: false }),
+      supabase.from("leave_balances").select("*").eq("employee_id", id),
     ]);
     setProfile(p.data);
     setRoles((ur.data ?? []).map((r: any) => r.role));
@@ -61,8 +63,25 @@ function EmployeeHrPage() {
     setDocs(d.data ?? []);
     setLeave(lr.data ?? []);
     setPayslips(ps.data ?? []);
+    setBalances(bal.data ?? []);
   }
   useEffect(() => { load(); }, [id]);
+
+  // Admin only: restore this year's used days to the full entitlement (one leave
+  // type, or all). History is kept; a reason is required and shown to the employee.
+  async function resetLeave(leaveTypeId?: string, typeName?: string) {
+    const name = profile?.full_name || "this employee";
+    const scope = leaveTypeId ? `${typeName ?? "these"} days` : "all leave days";
+    const reason = window.prompt(`Reset ${scope} used by ${name} this year back to the full entitlement?\n\nEnter a reason (kept on record and shown to the employee):`);
+    if (reason === null) return;
+    if (!reason.trim()) { toast.error("A reason is required to reset leave days"); return; }
+    setBusy(true);
+    const { data, error } = await (supabase as any).rpc("reset_leave_balance", { _employee_id: id, _leave_type_id: leaveTypeId ?? null, _reason: reason.trim() });
+    setBusy(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success(Number(data) > 0 ? `Leave days reset for ${name}` : "Nothing to reset — no used days this year");
+    await load();
+  }
 
   async function saveEmployment(e: React.FormEvent) {
     e.preventDefault();
@@ -189,6 +208,7 @@ function EmployeeHrPage() {
       {(canEditEmployment || isSelf) && (
         <form onSubmit={canEditEmployment ? saveEmployment : saveMyInfo} className="bg-card border rounded-lg p-5 space-y-3">
           <h2 className="font-semibold">Personal & employment details</h2>
+          <h3 className="text-sm font-semibold text-muted-foreground pt-1">Job</h3>
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label="Employee no."><input disabled={!canEditEmployment} value={emp.employee_no || ""} onChange={e => setEmp({ ...emp, employee_no: e.target.value })} className={input(canEditEmployment)} /></Field>
             <Field label="Manager">
@@ -208,6 +228,21 @@ function EmployeeHrPage() {
               </select>
             </Field>
             <Field label="Date hired"><input disabled={!canEditEmployment} type="date" value={emp.date_hired || ""} onChange={e => setEmp({ ...emp, date_hired: e.target.value })} className={input(canEditEmployment)} /></Field>
+          </div>
+          <h3 className="text-sm font-semibold text-muted-foreground pt-1">Pay and bank</h3>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {canEditEmployment && (
+                <Field label="Gross salary"><input type="number" step="0.01" value={emp.gross_salary ?? ""} onChange={e => setEmp({ ...emp, gross_salary: e.target.value })} className={input(true)} /></Field>
+            )}
+            {canEditEmployment && (
+                <Field label="Currency"><input value={emp.salary_currency || "KES"} onChange={e => setEmp({ ...emp, salary_currency: e.target.value })} className={input(true)} /></Field>
+            )}
+            <Field label="Bank name"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.bank_name || ""} onChange={e => setEmp({ ...emp, bank_name: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
+            <Field label="Bank account"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.bank_account || ""} onChange={e => setEmp({ ...emp, bank_account: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
+            <Field label="KRA PIN"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.kra_pin || ""} onChange={e => setEmp({ ...emp, kra_pin: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
+          </div>
+          <h3 className="text-sm font-semibold text-muted-foreground pt-1">Personal</h3>
+          <div className="grid sm:grid-cols-2 gap-3">
             <Field label="Date of birth"><input disabled={!canEditEmployment && !canEditOwnInfo} type="date" value={emp.date_of_birth || ""} onChange={e => setEmp({ ...emp, date_of_birth: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
             <Field label="Gender">
               <select disabled={!canEditEmployment} value={emp.gender || ""} onChange={e => setEmp({ ...emp, gender: e.target.value })} className={input(canEditEmployment)}>
@@ -221,15 +256,6 @@ function EmployeeHrPage() {
               </p>
             </Field>
             <Field label="National ID"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.national_id || ""} onChange={e => setEmp({ ...emp, national_id: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
-            <Field label="KRA PIN"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.kra_pin || ""} onChange={e => setEmp({ ...emp, kra_pin: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
-            {canEditEmployment && (
-              <>
-                <Field label="Gross salary"><input type="number" step="0.01" value={emp.gross_salary ?? ""} onChange={e => setEmp({ ...emp, gross_salary: e.target.value })} className={input(true)} /></Field>
-                <Field label="Currency"><input value={emp.salary_currency || "KES"} onChange={e => setEmp({ ...emp, salary_currency: e.target.value })} className={input(true)} /></Field>
-              </>
-            )}
-            <Field label="Bank name"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.bank_name || ""} onChange={e => setEmp({ ...emp, bank_name: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
-            <Field label="Bank account"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.bank_account || ""} onChange={e => setEmp({ ...emp, bank_account: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
             <Field label="Next of kin"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.next_of_kin_name || ""} onChange={e => setEmp({ ...emp, next_of_kin_name: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
             <Field label="Next of kin phone"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.next_of_kin_phone || ""} onChange={e => setEmp({ ...emp, next_of_kin_phone: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
           </div>
@@ -272,13 +298,28 @@ function EmployeeHrPage() {
       </div>
 
       <div className="bg-card border rounded-lg p-5 space-y-3">
-        <h2 className="font-semibold">Leave history</h2>
+        <h2 className="font-semibold">{isAdmin ? "Leave" : "Leave history"}</h2>
+        {isAdmin && balances.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {balances.map(b => (
+              <span key={b.leave_type_id} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs">
+                {b.leave_type_name}: {Number(b.used_days)} of {Number(b.entitled_days)} used
+                {Number(b.used_days) > 0 && (
+                  <button type="button" disabled={busy} onClick={() => resetLeave(b.leave_type_id, b.leave_type_name)} title={`Reset ${b.leave_type_name}`} aria-label={`Reset ${b.leave_type_name}`}><RotateCcw className="h-3 w-3" /></button>
+                )}
+              </span>
+            ))}
+            {balances.some(b => Number(b.used_days) > 0) && (
+              <button type="button" disabled={busy} onClick={() => resetLeave()} className="h-8 px-3 rounded-md border text-xs inline-flex items-center gap-1"><RotateCcw className="h-3.5 w-3.5" /> Reset all</button>
+            )}
+          </div>
+        )}
         <div className="divide-y">
           {leave.length === 0 && <div className="py-6 text-center text-muted-foreground text-sm">No leave requests.</div>}
           {leave.map(r => (
             <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-sm">
               <div>{r.leave_types?.name} · {formatDate(r.start_date)} – {formatDate(r.end_date)} ({r.days}d)</div>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-muted">{r.status}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-muted capitalize">{r.status === "pending" ? "Pending reliever" : r.status === "reliever_approved" ? "Awaiting director" : r.status}</span>
             </div>
           ))}
         </div>
