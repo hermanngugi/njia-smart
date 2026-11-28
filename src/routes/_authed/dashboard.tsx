@@ -1,389 +1,221 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { Users, ClipboardCheck, Receipt, AlertTriangle, CheckCircle2, ListTodo, CalendarClock, UserCheck, Headset } from "lucide-react";
 import { formatDate, daysUntil } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
-import { DirectorCommandCentre } from "@/components/director-command-centre";
 
 export const Route = createFileRoute("/_authed/dashboard")({ component: Dashboard });
 
-function Kpi({ icon: Icon, label, value, sub, tone, to }: any) {
-  const content = (
-    <div className="bg-card rounded-lg border p-4 h-full hover:border-primary/60 hover:shadow-sm transition">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{label}</span>
-        <Icon className={`h-4 w-4 ${tone ?? "text-muted-foreground"}`} />
-      </div>
-      <div className="mt-2 text-2xl font-bold">{value}</div>
-      {sub && <div className="text-xs text-muted-foreground mt-1">{sub}</div>}
-    </div>
-  );
-  return to ? <Link to={to}>{content}</Link> : content;
-}
+type Work = { id: string; kind: "task" | "filing"; title: string; detail: string; due: string | null; late: boolean; type?: string };
+type Load = { id: string; name: string; tasks: number; filings: number; overdue: number };
 
-// ICT Service Desk alert card — shown only to the ICT service-desk team
-// (Amos, Herman, ...) and Director/Admin, so new tickets are seen straight
-// away. Updates live as tickets are raised.
-function IctDeskCard() {
-  const { user, access } = useAuth();
-  const [isTeam, setIsTeam] = useState(false);
-  const [open, setOpen] = useState<any[]>([]);
-  const fullAccess = access("ict_service_desk") === "full";
+const card = "bg-card border rounded-lg p-4";
+const money = (n: number) => "KES " + Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const isPast = (due: string | null) => { const d = daysUntil(due as string); return !!due && d !== null && d < 0; };
+
+// Each chip opens the module that owns the engagements.
+const ENGAGEMENT_LINES = [
+  { key: "audit", label: "Audit", to: "/audit", module: "audit" },
+  { key: "advisory", label: "Advisory", to: "/advisory", module: "advisory" },
+  { key: "outsourced_accounting", label: "Outsourced Accounting", to: "/outsourced-accounting", module: "outsourced_accounting" },
+  { key: "payroll_management", label: "Payroll", to: "/payroll-management", module: "payroll_management" },
+  { key: "financial_business_management", label: "Financial Business Mgmt", to: "/financial-business-management", module: "financial_business_management" },
+  { key: "ict", label: "ICT", to: "/ict", module: "ict_service_desk" },
+] as const;
+
+function Dashboard() {
+  const { user, isAdmin, roles, access } = useAuth();
+  const isDirector = roles.includes("director");
+  const ictFull = access("ict_service_desk") === "full";
+
+  const [loaded, setLoaded] = useState(false);
+  const [work, setWork] = useState<Work[]>([]);
+  const [approvals, setApprovals] = useState<any[]>([]);
+  const [ict, setIct] = useState<{ open: number; unassigned: number; critical: number } | null>(null);
+  const [team, setTeam] = useState<Load[]>([]);
+  const [firm, setFirm] = useState<{ collected: number; outstanding: number; overdue: number; clients: number; engagements: Record<string, number> } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+
+  async function loadMine(uid: string) {
+    const [tasks, filings, leave, desk, tickets] = await Promise.all([
+      supabase.from("tasks").select("id, title, due_date, priority, status").eq("assigned_to", uid).neq("status", "done").neq("status", "cancelled" as any),
+      supabase.from("tax_returns").select("id, return_type, due_date, status, clients(company_name)").eq("assigned_to", uid).neq("status", "filed"),
+      supabase.from("leave_requests").select("id, employee_id, reliever_id, status, start_date, end_date, days, profiles!leave_requests_employee_id_fkey(full_name)").in("status", ["pending", "reliever_approved"]).is("archived_at", null),
+      supabase.from("ict_service_desk_team").select("user_id").eq("user_id", uid).maybeSingle(),
+      supabase.from("ict_tickets").select("priority, assigned_to").not("status", "in", "(Resolved,Closed)"),
+    ]);
+    const mine: Work[] = [
+      ...(tasks.data ?? []).map((t: any): Work => ({
+        id: t.id, kind: "task", title: t.title, due: t.due_date,
+        detail: t.status === "waiting_on_client" ? "Task · waiting on client" : `Task · ${t.priority} priority`,
+        late: t.status !== "waiting_on_client" && isPast(t.due_date),
+      })),
+      ...(filings.data ?? []).map((r: any): Work => ({
+        id: r.id, kind: "filing", type: r.return_type, title: `${String(r.return_type).replace(/_/g, " ").toUpperCase()} filing`,
+        detail: r.clients?.company_name ?? "Tax filing", due: r.due_date, late: isPast(r.due_date),
+      })),
+    ];
+    // Overdue first, then by due date; undated work goes last.
+    setWork(mine.sort((a, b) => Number(b.late) - Number(a.late) || String(a.due ?? "9999").localeCompare(String(b.due ?? "9999"))));
+    // Same rule as the database: only the reliever takes step one, only a
+    // director or admin takes the final step.
+    setApprovals(((leave.data as any[]) ?? []).filter((r) => r.employee_id !== uid && (r.status === "pending" ? r.reliever_id === uid : isAdmin)));
+    const open = (tickets.data as any[]) ?? [];
+    setIct((desk.data || ictFull) && open.length
+      ? { open: open.length, unassigned: open.filter((t) => !t.assigned_to).length, critical: open.filter((t) => t.priority === "Critical").length }
+      : null);
+  }
+
+  async function loadTeam() {
+    const [people, tasks, filings] = await Promise.all([
+      supabase.from("profiles").select("id, full_name"),
+      supabase.from("tasks").select("status, assigned_to, is_overdue").neq("status", "done").neq("status", "cancelled" as any),
+      supabase.from("tax_returns").select("due_date, assigned_to").neq("status", "filed"),
+    ]);
+    const names = new Map((people.data ?? []).map((p: any) => [p.id, p.full_name]));
+    const rows: Record<string, Load> = {};
+    const row = (id: string) => (rows[id] ??= { id, name: names.get(id) ?? "Unknown", tasks: 0, filings: 0, overdue: 0 });
+    (tasks.data ?? []).forEach((t: any) => {
+      if (!t.assigned_to) return;
+      const r = row(t.assigned_to);
+      r.tasks++;
+      if (t.is_overdue && t.status !== "waiting_on_client") r.overdue++;
+    });
+    (filings.data ?? []).forEach((f: any) => {
+      if (!f.assigned_to) return;
+      const r = row(f.assigned_to);
+      r.filings++;
+      if (isPast(f.due_date)) r.overdue++;
+    });
+    setTeam(Object.values(rows).sort((a, b) => b.overdue - a.overdue || (b.tasks + b.filings) - (a.tasks + a.filings)));
+  }
+
+  async function loadFirm() {
+    // Invoices are paged so a large book isn't cut off at the 1000-row default.
+    const invoices: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase.from("invoices").select("total, amount_paid, status").order("id").range(from, from + 999);
+      invoices.push(...((data as any[]) ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    const owed = (r: any) => Number(r.total || 0) - Number(r.amount_paid || 0);
+    const count = async (q: any): Promise<number> => (await q).count ?? 0;
+    const projects = (m: string) => count(supabase.from("service_projects" as any).select("id", { count: "exact", head: true }).eq("module", m).neq("status", "completed"));
+    const [clients, ...counts] = await Promise.all([
+      count(supabase.from("clients").select("id", { count: "exact", head: true })),
+      count(supabase.from("engagements").select("id", { count: "exact", head: true }).eq("type", "audit").neq("status", "completed")),
+      count(supabase.from("advisory_projects" as any).select("id", { count: "exact", head: true }).neq("status", "completed")),
+      projects("outsourced_accounting"), projects("payroll_management"), projects("financial_business_management"), projects("ict"),
+    ]);
+    setFirm({
+      clients,
+      collected: invoices.reduce((s, r) => s + Number(r.amount_paid || 0), 0),
+      outstanding: invoices.reduce((s, r) => s + owed(r), 0),
+      overdue: invoices.filter((r) => r.status === "overdue").reduce((s, r) => s + owed(r), 0),
+      engagements: Object.fromEntries(ENGAGEMENT_LINES.map((l, i) => [l.key, counts[i]])),
+    });
+  }
 
   async function load() {
     if (!user) return;
-    const [team, tickets] = await Promise.all([
-      supabase.from("ict_service_desk_team").select("user_id").eq("user_id", user.id).maybeSingle(),
-      supabase.from("ict_tickets").select("id, ticket_number, title, priority, status, assigned_to, created_at")
-        .not("status", "in", "(Resolved,Closed)").order("created_at", { ascending: false }),
-    ]);
-    setIsTeam(!!team.data);
-    setOpen((tickets.data as any[]) ?? []);
+    await Promise.all([loadMine(user.id), isAdmin ? loadTeam() : null, isDirector ? loadFirm() : null]);
+    setLoaded(true);
   }
-  useEffect(() => { load(); }, [user?.id]);
-  useEffect(() => {
-    const ch = supabase.channel("dash-ict-tickets")
-      .on("postgres_changes", { event: "*", schema: "public", table: "ict_tickets" }, () => load())
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, [user?.id]);
+  useEffect(() => { void load(); }, [user?.id, isAdmin, isDirector, ictFull]);
+  useLiveRefresh(["tasks", "tax_returns", "leave_requests", "ict_tickets", "invoices", "clients", "engagements", "advisory_projects", "service_projects"], load, { enabled: !!user });
 
-  if (!isTeam && !fullAccess) return null;
+  async function decide(id: string, approve: boolean) {
+    setBusy(true);
+    const { error } = await supabase.rpc("decide_leave_request", { _id: id, _approve: approve, _notes: null } as any);
+    setBusy(false);
+    if (error) toast.error(error.message);
+    else toast.success(approve ? "Request approved" : "Request rejected");
+    await load();
+  }
 
-  const critical = open.filter((t) => t.priority === "Critical").length;
-  const mine = open.filter((t) => t.assigned_to === user?.id).length;
-  const unassigned = open.filter((t) => !t.assigned_to).length;
-  const newest = open.slice(0, 5);
-
-  return (
-    <div className={`bg-card border rounded-lg p-4 card-hover animate-fade-in-up ${critical > 0 ? "border-destructive/60" : ""}`}>
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="font-semibold inline-flex items-center gap-1.5"><Headset className="h-4 w-4" /> ICT requests</h2>
-        <Link to="/ict" className="text-xs text-primary hover:underline">Open ICT →</Link>
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3 text-center">
-        <div><div className="text-2xl font-bold">{open.length}</div><div className="text-xs text-muted-foreground">Open tickets</div></div>
-        <div><div className={`text-2xl font-bold ${critical > 0 ? "text-destructive" : ""}`}>{critical}</div><div className="text-xs text-muted-foreground">Critical</div></div>
-        <div><div className="text-2xl font-bold">{unassigned}</div><div className="text-xs text-muted-foreground">Unassigned</div></div>
-        <div><div className="text-2xl font-bold">{mine}</div><div className="text-xs text-muted-foreground">Assigned to me</div></div>
-      </div>
-      {newest.length === 0 ? (
-        <div className="text-sm text-muted-foreground">No open tickets.</div>
-      ) : (
-        <ul className="divide-y text-sm">
-          {newest.map((t) => (
-            <li key={t.id} className="py-1.5 flex items-center justify-between gap-2">
-              <Link to="/ict" className="truncate hover:underline">
-                <span className="text-xs text-muted-foreground mr-1.5">{t.ticket_number}</span>{t.title}
-              </Link>
-              <span className={`text-xs shrink-0 ${t.priority === "Critical" ? "text-destructive font-medium" : "text-muted-foreground"}`}>{t.priority ?? "—"}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function Dashboard() {
-  const { user, isAdmin, roles } = useAuth();
-  const isDirector = roles.includes("director");
-  const [stats, setStats] = useState({ clients: 0, pending: 0, overdue: 0, completed: 0, staff: 0 });
-  const [overdueByType, setOverdueByType] = useState<{ type: string; name: string; value: number }[]>([]);
-  const [tasksByStatus, setTasksByStatus] = useState<{ status: string; name: string; value: number }[]>([]);
-  const [workload, setWorkload] = useState<{ name: string; tasks: number; filings: number; overdue: number }[]>([]);
-
-  const [myTasks, setMyTasks] = useState<any[]>([]);
-  const [myFilings, setMyFilings] = useState<any[]>([]);
-  const [myApprovals, setMyApprovals] = useState<any[]>([]);
-  const [myLeave, setMyLeave] = useState<any[]>([]);
-
-  const load = async () => {
-    {
-      const [c, pendingTax, overdueTasks, completedTasks, staff, taxOpen, allTasks] = await Promise.all([
-        supabase.from("clients").select("id", { count: "exact", head: true }),
-        supabase.from("tax_returns").select("id", { count: "exact", head: true }).in("status", ["pending", "in_progress"]),
-        supabase.from("tasks").select("id", { count: "exact", head: true }).eq("is_overdue", true).neq("status", "waiting_on_client").neq("status", "cancelled" as any),
-        supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "done"),
-        supabase.from("profiles").select("id, full_name"),
-        supabase.from("tax_returns").select("return_type, due_date, status, assigned_to").neq("status", "filed"),
-        supabase.from("tasks").select("status, assigned_to, is_overdue"),
-      ]);
-      setStats({
-        clients: c.count ?? 0,
-        pending: pendingTax.count ?? 0,
-        overdue: overdueTasks.count ?? 0,
-        completed: completedTasks.count ?? 0,
-        staff: (staff.data ?? []).length,
-      });
-
-      // Overdue filings by tax type — what's actually late, broken down so
-      // it's obvious where to focus first.
-      const today = new Date();
-      const overdueCounts: Record<string, number> = {};
-      (taxOpen.data ?? []).forEach((r: any) => {
-        if (r.due_date && new Date(r.due_date) < today) {
-          overdueCounts[r.return_type] = (overdueCounts[r.return_type] ?? 0) + 1;
-        }
-      });
-      setOverdueByType(Object.entries(overdueCounts).map(([type, value]) => ({ type, name: type.replace(/_/g, " "), value })));
-
-      // Open tasks by status.
-      const statusCounts: Record<string, number> = {};
-      (allTasks.data ?? []).filter((t: any) => t.status !== "cancelled").forEach((t: any) => { statusCounts[t.status] = (statusCounts[t.status] ?? 0) + 1; });
-      setTasksByStatus(Object.entries(statusCounts).map(([status, value]) => ({ status, name: status.replace(/_/g, " "), value })));
-
-      // Per-staff workload — who's carrying what, at a glance (admin only).
-      const staffMap = new Map((staff.data ?? []).map((s: any) => [s.id, s.full_name]));
-      const wl: Record<string, { tasks: number; filings: number; overdue: number }> = {};
-      (allTasks.data ?? []).forEach((t: any) => {
-        if (!t.assigned_to || t.status === "done" || t.status === "cancelled") return;
-        wl[t.assigned_to] ??= { tasks: 0, filings: 0, overdue: 0 };
-        wl[t.assigned_to].tasks++;
-        if (t.is_overdue && t.status !== "waiting_on_client") wl[t.assigned_to].overdue++;
-      });
-      (taxOpen.data ?? []).forEach((r: any) => {
-        if (!r.assigned_to) return;
-        wl[r.assigned_to] ??= { tasks: 0, filings: 0, overdue: 0 };
-        wl[r.assigned_to].filings++;
-        if (r.due_date && new Date(r.due_date) < today) wl[r.assigned_to].overdue++;
-      });
-      setWorkload(
-        Object.entries(wl)
-          .map(([uid, v]) => ({ name: staffMap.get(uid) ?? "Unknown", ...v }))
-          .sort((a, b) => (b.tasks + b.filings) - (a.tasks + a.filings))
-          .slice(0, 8)
-      );
-
-      if (user?.id) {
-        const [mt, mf, la] = await Promise.all([
-          supabase.from("tasks").select("id, title, due_date, priority, status").eq("assigned_to", user.id).neq("status", "done").neq("status", "cancelled" as any).order("due_date").limit(6),
-          supabase.from("tax_returns").select("id, return_type, due_date, status, clients(company_name)").eq("assigned_to", user.id).neq("status", "filed").order("due_date").limit(6),
-          supabase.from("leave_balances").select("*").eq("employee_id", user.id),
-        ]);
-        setMyTasks(mt.data ?? []);
-        setMyFilings(mf.data ?? []);
-        setMyLeave(la.data ?? []);
-
-        // Pending leave approvals I own — silently skipped if the HR module
-        // isn't set up yet (query just comes back empty/errors).
-        const emp = await supabase.from("hr_employment").select("employee_id").eq("manager_id", user.id);
-        const reportIds = (emp.data ?? []).map((e: any) => e.employee_id);
-        if (isAdmin || reportIds.length > 0) {
-          let q = supabase.from("leave_requests").select("id, employee_id, start_date, end_date, days, profiles!leave_requests_employee_id_fkey(full_name)").eq("status", "pending");
-          if (!isAdmin) q = q.in("employee_id", reportIds);
-          const pend = await q.limit(6);
-          setMyApprovals(pend.data ?? []);
-        }
-      }
-    }
-  };
-  useEffect(() => { load(); }, [user?.id, isAdmin]);
-  useLiveRefresh(["tasks", "tax_returns", "clients", "leave_requests"], load, { enabled: !!user });
-
-  const summary = stats.overdue > 0
-    ? `Heads up — ${stats.overdue} task${stats.overdue > 1 ? "s are" : " is"} overdue. ${stats.pending} tax return${stats.pending !== 1 ? "s" : ""} pending across ${stats.clients} client${stats.clients !== 1 ? "s" : ""}.`
-    : `All clear on overdue items. ${stats.pending} pending tax return${stats.pending !== 1 ? "s" : ""}, ${stats.completed} task${stats.completed !== 1 ? "s" : ""} completed.`;
-
-  const myOpenCount = myTasks.length + myFilings.length;
+  const late = work.filter((w) => w.late).length;
+  const visible = showAll ? work : work.slice(0, 8);
 
   return (
-    <div className="dashboard-page-enter space-y-6">
+    <div className="dashboard-page-enter space-y-4 max-w-4xl">
       <div>
         <h1 className="text-2xl font-bold">Dashboard</h1>
-        <p className="text-sm text-muted-foreground mt-1">{summary}</p>
+        {loaded && <p className={`text-sm mt-1 ${late ? "text-destructive" : "text-muted-foreground"}`}>{late ? `${late} of your items ${late === 1 ? "is" : "are"} overdue.` : "Nothing of yours is overdue."}</p>}
       </div>
 
-      {/* Director: navigation-first command centre replaces the generic KPI strip */}
-      {isDirector ? <DirectorCommandCentre /> : (
-      <div className="dashboard-kpi-grid grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-        <Kpi icon={Users} label="Clients" value={stats.clients} to="/clients" />
-        <Kpi icon={Receipt} label="Pending Tax" value={stats.pending} tone="text-primary" to="/tax" />
-        <Kpi icon={AlertTriangle} label="Overdue" value={stats.overdue} tone="text-destructive" to="/tasks" />
-        <Kpi icon={CheckCircle2} label="Done Tasks" value={stats.completed} tone="text-emerald-600" to="/tasks" />
-        {(isAdmin || isDirector) && <Kpi icon={ClipboardCheck} label="Staff" value={stats.staff} to="/team" />}
-        <Kpi icon={ListTodo} label="My Open Items" value={myOpenCount} tone="text-accent" />
-      </div>
-      )}
-
-      {!isDirector && <IctDeskCard />}
-
-      {/* My day — what this person specifically needs to look at */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {!isDirector && (
-        <div className="bg-card border rounded-lg p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold inline-flex items-center gap-1.5"><ListTodo className="h-4 w-4" /> My tasks</h2>
-            <Link to="/tasks" search={{ status: undefined }} className="text-xs text-primary hover:underline">View all →</Link>
-          </div>
-          {myTasks.length === 0 && <p className="text-sm text-muted-foreground">Nothing assigned to you right now.</p>}
-          <div className="space-y-1">
-            {myTasks.map((t: any) => {
-              const d = daysUntil(t.due_date);
-              return (
-                <div key={t.id} className="flex items-center justify-between p-2 rounded hover:bg-muted text-sm">
-                  <div className="min-w-0">
-                    <div className="font-medium truncate">{t.title}</div>
-                    <div className="text-xs text-muted-foreground capitalize">{t.priority} priority · {t.status.replace(/_/g, " ")}</div>
-                  </div>
-                  {t.due_date && (
-                    <span className={`text-xs shrink-0 ${d !== null && d < 0 ? "text-destructive" : d !== null && d <= 2 ? "text-amber-600" : "text-muted-foreground"}`}>
-                      {d! < 0 ? `${Math.abs(d!)}d overdue` : d === 0 ? "Today" : `in ${d}d`}
-                    </span>
-                  )}
+      {(approvals.length > 0 || ict) && (
+        <section className={`${card} border-amber-500/50`}>
+          <h2 className="font-semibold mb-1">Needs your action</h2>
+          <div className="divide-y">
+            {approvals.map((r) => (
+              <div key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div className="min-w-0">
+                  <div className="font-medium">{r.profiles?.full_name ?? "—"}: leave {formatDate(r.start_date)} – {formatDate(r.end_date)} ({r.days}d)</div>
+                  <div className="text-xs text-muted-foreground">{r.status === "pending" ? "You are asked to relieve them" : "Final approval; their client work moves to the reliever"}</div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-        )}
-
-        {!isDirector && (
-        <div className="bg-card border rounded-lg p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold inline-flex items-center gap-1.5"><Receipt className="h-4 w-4" /> My tax filings</h2>
-            <Link to="/tax" className="text-xs text-primary hover:underline">View all →</Link>
-          </div>
-          {myFilings.length === 0 && <p className="text-sm text-muted-foreground">No filings assigned to you.</p>}
-          <div className="space-y-1">
-            {myFilings.map((r: any) => {
-              const d = daysUntil(r.due_date);
-              return (
-                <Link key={r.id} to="/tax/$type" params={{ type: r.return_type }} className="flex items-center justify-between p-2 rounded hover:bg-muted text-sm">
-                  <div className="min-w-0">
-                    <div className="font-medium uppercase truncate">{r.return_type}</div>
-                    <div className="text-xs text-muted-foreground truncate">{r.clients?.company_name ?? "—"}</div>
-                  </div>
-                  <span className={`text-xs shrink-0 ${d !== null && d < 0 ? "text-destructive" : d !== null && d <= 3 ? "text-amber-600" : "text-muted-foreground"}`}>
-                    {d === null ? formatDate(r.due_date) : d < 0 ? `${Math.abs(d)}d overdue` : d === 0 ? "Today" : `in ${d}d`}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-        )}
-
-        {!isDirector && (myApprovals.length > 0 || myLeave.length > 0) && (
-          <div className="bg-card border rounded-lg p-4">
-            <h2 className="font-semibold mb-3 inline-flex items-center gap-1.5"><UserCheck className="h-4 w-4" /> Leave approvals waiting on you</h2>
-            {myApprovals.length === 0 ? <p className="text-sm text-muted-foreground">Nothing pending.</p> : (
-              <div className="space-y-1">
-                {myApprovals.map((r: any) => (
-                  <Link key={r.id} to="/hr" className="flex items-center justify-between p-2 rounded hover:bg-muted text-sm">
-                    <span>{r.profiles?.full_name ?? "—"}</span>
-                    <span className="text-xs text-muted-foreground">{formatDate(r.start_date)} – {formatDate(r.end_date)} ({r.days}d)</span>
-                  </Link>
-                ))}
+                <div className="flex gap-2">
+                  <button disabled={busy} onClick={() => void decide(r.id, true)} className="h-8 px-3 rounded-md bg-emerald-600 text-white text-xs disabled:opacity-50">{r.status === "pending" ? "Accept" : "Approve"}</button>
+                  <button disabled={busy} onClick={() => void decide(r.id, false)} className="h-8 px-3 rounded-md bg-destructive text-destructive-foreground text-xs disabled:opacity-50">{r.status === "pending" ? "Decline" : "Reject"}</button>
+                </div>
               </div>
+            ))}
+            {ict && (
+              <Link to="/ict" className="py-2 flex items-center justify-between gap-2 text-sm hover:text-primary">
+                <span>{ict.open} open ICT request{ict.open === 1 ? "" : "s"} · {ict.unassigned} unassigned{ict.critical ? ` · ${ict.critical} critical` : ""}</span>
+                <span className="text-xs text-primary shrink-0">Open →</span>
+              </Link>
             )}
           </div>
-        )}
-
-        {!isDirector && myLeave.length > 0 && (
-          <div className="bg-card border rounded-lg p-4">
-            <h2 className="font-semibold mb-3 inline-flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> My leave balance</h2>
-            <div className="grid grid-cols-3 gap-2">
-              {myLeave.map((b: any) => (
-                <div key={b.leave_type_id} className="text-center bg-muted/30 rounded p-2">
-                  <div className="text-lg font-bold">{b.remaining_days}</div>
-                  <div className="text-[11px] text-muted-foreground">{b.leave_type_name}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Firm-wide reports — plain ranked summaries, not charts. Director
-          has their own command centre above and doesn't need this view. */}
-      {!isDirector && (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="bg-card border rounded-lg p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold">Overdue filings by type</h2>
-            {overdueByType.length > 0 && (
-              <span className="text-xs text-muted-foreground">
-                {overdueByType.reduce((sum, r) => sum + r.value, 0)} total
-              </span>
-            )}
-          </div>
-          {overdueByType.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing overdue — nice work.</p>
-          ) : (
-            <table className="w-full text-sm">
-              <tbody>
-                {[...overdueByType].sort((a, b) => b.value - a.value).map((r) => (
-                  <tr key={r.type} className="border-b last:border-0">
-                    <td className="py-0">
-                      <Link to="/tax/$type" params={{ type: r.type }} search={{ client: undefined }}
-                        className="flex items-center justify-between py-1.5 -mx-1 px-1 rounded hover:bg-muted/60 hover:text-primary">
-                        <span className="capitalize">{r.name}</span>
-                        <span className={`inline-flex min-w-[1.75rem] justify-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                          r.value >= 5 ? "bg-destructive/10 text-destructive" : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                        }`}>
-                          {r.value}
-                        </span>
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        <div className="bg-card border rounded-lg p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold">Open tasks by status</h2>
-            {tasksByStatus.length > 0 && (
-              <span className="text-xs text-muted-foreground">
-                {tasksByStatus.reduce((sum, r) => sum + r.value, 0)} total
-              </span>
-            )}
-          </div>
-          {tasksByStatus.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No tasks yet.</p>
-          ) : (() => {
-            const total = tasksByStatus.reduce((sum, r) => sum + r.value, 0) || 1;
-            return (
-              <table className="w-full text-sm">
-                <tbody>
-                  {[...tasksByStatus].sort((a, b) => b.value - a.value).map((r) => (
-                    <tr key={r.status} className="border-b last:border-0">
-                      <td className="py-0" colSpan={3}>
-                        <Link to="/tasks" search={{ status: r.status }}
-                          className="flex items-center justify-between py-1.5 -mx-1 px-1 rounded hover:bg-muted/60 hover:text-primary">
-                          <span className="capitalize">{r.name}</span>
-                          <span className="flex items-center gap-3">
-                            <span className="text-muted-foreground text-xs">{Math.round((r.value / total) * 100)}%</span>
-                            <span className="font-medium w-6 text-right">{r.value}</span>
-                          </span>
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            );
-          })()}
-        </div>
-      </div>
+        </section>
       )}
 
-      {isAdmin && workload.length > 0 && (
-        <div className="bg-card border rounded-lg p-4">
-          <h2 className="font-semibold mb-3">Team workload</h2>
-          <div className="overflow-x-auto">
+      <section className={card}>
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="font-semibold">My work{work.length ? ` (${work.length})` : ""}</h2>
+          <span className="flex gap-3 text-xs">
+            <Link to="/tasks" search={{ status: undefined }} className="text-primary hover:underline">Tasks →</Link>
+            <Link to="/tax" className="text-primary hover:underline">Tax →</Link>
+          </span>
+        </div>
+        {!loaded && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {loaded && work.length === 0 && <p className="text-sm text-muted-foreground">Nothing assigned to you right now.</p>}
+        <div className="divide-y">
+          {visible.map((w) => {
+            const d = w.due ? daysUntil(w.due) : null;
+            const row = (
+              <>
+                <div className="min-w-0">
+                  <div className="font-medium truncate">{w.title}</div>
+                  <div className="text-xs text-muted-foreground truncate capitalize">{w.detail}</div>
+                </div>
+                <span className={`text-xs shrink-0 ${w.late ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+                  {d === null ? "No due date" : w.late ? `${Math.abs(d)}d overdue` : d === 0 ? "Today" : d > 0 ? `in ${d}d` : formatDate(w.due as string)}
+                </span>
+              </>
+            );
+            const cls = "py-2 flex items-center justify-between gap-2 text-sm hover:text-primary";
+            return w.kind === "task"
+              ? <Link key={w.id} to="/tasks" search={{ status: undefined }} className={cls}>{row}</Link>
+              : <Link key={w.id} to="/tax/$type" params={{ type: w.type! }} search={{ client: undefined }} className={cls}>{row}</Link>;
+          })}
+        </div>
+        {work.length > 8 && <button onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs text-primary hover:underline">{showAll ? "Show fewer" : `Show all ${work.length}`}</button>}
+      </section>
+
+      {isAdmin && (
+        <section className={card}>
+          <h2 className="font-semibold mb-1">Team</h2>
+          {team.length === 0 ? <p className="text-sm text-muted-foreground">No open work assigned.</p> : (
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-muted-foreground border-b">
-                <tr><th className="py-2">Staff</th><th>Open tasks</th><th>Open filings</th><th>Overdue</th></tr>
+                <tr><th className="py-2">Staff</th><th>Tasks</th><th>Filings</th><th>Overdue</th></tr>
               </thead>
               <tbody>
-                {workload.map(w => (
-                  <tr key={w.name} className="border-b last:border-0">
+                {team.map((w) => (
+                  <tr key={w.id} className="border-b last:border-0">
                     <td className="py-2 font-medium">{w.name}</td>
                     <td>{w.tasks}</td>
                     <td>{w.filings}</td>
@@ -392,8 +224,27 @@ function Dashboard() {
                 ))}
               </tbody>
             </table>
+          )}
+        </section>
+      )}
+
+      {isDirector && firm && (
+        <section className={card}>
+          <h2 className="font-semibold mb-2">Firm</h2>
+          <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+            <Link to="/accounts" className="rounded-md border p-3 hover:border-primary/60"><div className="text-xs text-muted-foreground">Collected</div><div className="font-bold break-words">{money(firm.collected)}</div></Link>
+            <Link to="/accounts" search={{ filter: "outstanding" }} className="rounded-md border p-3 hover:border-primary/60"><div className="text-xs text-muted-foreground">Outstanding</div><div className="font-bold break-words">{money(firm.outstanding)}</div></Link>
+            <Link to="/accounts" search={{ filter: "overdue" }} className="rounded-md border p-3 hover:border-primary/60"><div className="text-xs text-muted-foreground">Overdue</div><div className={`font-bold break-words ${firm.overdue > 0 ? "text-destructive" : ""}`}>{money(firm.overdue)}</div></Link>
+            <Link to="/clients" className="rounded-md border p-3 hover:border-primary/60"><div className="text-xs text-muted-foreground">Clients</div><div className="font-bold">{firm.clients}</div></Link>
           </div>
-        </div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-muted-foreground">Active engagements:</span>
+            {ENGAGEMENT_LINES.filter((l) => access(l.module as any) !== "none" && firm.engagements[l.key] > 0).map((l) => (
+              <Link key={l.key} to={l.to} className="rounded-full border px-2.5 py-1 hover:border-primary/60">{l.label} <span className="font-semibold">{firm.engagements[l.key]}</span></Link>
+            ))}
+            {Object.values(firm.engagements).every((n) => !n) && <span>None</span>}
+          </div>
+        </section>
       )}
     </div>
   );
