@@ -75,7 +75,7 @@ export function ClientAssignments({ clientId, compact = false }: { clientId: str
 
   async function add() {
     if (!userId) return;
-    const { error } = await supabase.from("client_assignments").insert({ client_id: clientId, user_id: userId, role_on_engagement: role || null, assigned_by: user?.id ?? null });
+    const { error } = await supabase.from("client_assignments").insert({ client_id: clientId, user_id: userId, role_on_engagement: role || null });
     if (error) return toast.error(error.message);
 
     const { data: client } = await supabase.from("clients").select("company_name").eq("id", clientId).maybeSingle();

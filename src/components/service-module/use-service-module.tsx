@@ -48,7 +48,7 @@ export function useServiceModule({
   // Dashboard click-through: /ict?tab=projects&filter=active&project=<id> (also used by
   // the other service modules). tab picks the tab, filter narrows the list, project
   // opens that project's workspace. "ts" changes on every click so a repeat click re-applies.
-  const search = useRouterState({ select: (st) => st.location.search }) as Record<string, unknown>;
+  const search = useRouterState({ select: (st) => st.location.search }) as unknown as Record<string, unknown>;
   const urlTab = typeof search.tab === "string" ? search.tab : undefined;
   const urlFilter = typeof search.filter === "string" ? search.filter : undefined;
   const urlProject = typeof search.project === "string" ? search.project : undefined;

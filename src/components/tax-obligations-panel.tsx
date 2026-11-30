@@ -1,3 +1,4 @@
+import type { Database } from "@/integrations/supabase/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openStoredFile } from "@/lib/client-files";
 import { Link } from "@tanstack/react-router";
@@ -270,7 +271,7 @@ export function TaxObligations({ clientId, hideAdd = false, reloadKey, focusType
     // A filing can't be marked filed until an invoice exists for it.
     const row = rows.find(r => r.id === id);
     if (!skipInvoice && status === "filed" && row?.status !== "filed" && !row?.invoice_id) { setInvoiceFor(row); return; }
-    const { data, error } = await supabase.from("tax_returns").update({ status }).eq("id", id).select("id");
+    const { data, error } = await supabase.from("tax_returns").update({ status: status as Database["public"]["Enums"]["tax_return_status"] }).eq("id", id).select("id");
     if (error) toast.error(error.message);
     else if (!data || data.length === 0) toast.error("You don't have permission to update this filing.");
     else { if (status === "filed") toast.success("Marked filed — next period added automatically"); load(); }

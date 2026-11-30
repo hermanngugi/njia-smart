@@ -150,7 +150,7 @@ function HrPage() {
   async function decide(id: string, approve: boolean) {
     setBusy(true);
     const { error } = await supabase.rpc("decide_leave_request", {
-      _id: id, _approve: approve, _notes: decideNotes[id] || null,
+      _id: id, _approve: approve, _notes: decideNotes[id] || undefined,
     });
     setBusy(false);
     if (error) toast.error(error.message);

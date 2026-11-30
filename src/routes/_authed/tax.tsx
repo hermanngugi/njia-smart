@@ -1,3 +1,4 @@
+import { optionalSearch } from "@/lib/utils";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
@@ -12,7 +13,7 @@ const STATUSES = ["open", "overdue", "due_soon", "in_progress", "no_owner"] as c
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
 export const Route = createFileRoute("/_authed/tax")({
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>) => optionalSearch({
     view: s.view === "annual" ? ("annual" as const) : undefined,
     type: str(s.type),
     status: STATUSES.find(x => x === s.status),

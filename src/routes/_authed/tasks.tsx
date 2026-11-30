@@ -1,3 +1,4 @@
+import { optionalSearch } from "@/lib/utils";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { notifyUser } from "@/lib/notify";
 import { useEffect, useState } from "react";
@@ -15,7 +16,7 @@ import { WaitingOnClientDialog } from "@/components/task-workspace/waiting-on-cl
 
 export const Route = createFileRoute("/_authed/tasks")({
   component: TasksPage,
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>) => optionalSearch({
     status: typeof s.status === "string" ? s.status : undefined,
     overdue: s.overdue === true || s.overdue === "true" ? true : undefined,
     task: typeof s.task === "string" ? s.task : undefined,

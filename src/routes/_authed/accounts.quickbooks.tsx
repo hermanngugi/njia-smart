@@ -1,3 +1,4 @@
+import { optionalSearch } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -32,7 +33,7 @@ const money = (n: number, currency?: string | null) =>
   `${currency ?? "KES"} ${Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const Route = createFileRoute("/_authed/accounts/quickbooks")({
-  validateSearch: (s: Record<string, unknown>) => ({ qbo: typeof s.qbo === "string" ? s.qbo : undefined }),
+  validateSearch: (s: Record<string, unknown>) => optionalSearch({ qbo: typeof s.qbo === "string" ? s.qbo : undefined }),
   component: QuickBooksPage,
 });
 

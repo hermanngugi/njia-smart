@@ -1,3 +1,4 @@
+import { optionalSearch } from "@/lib/utils";
 import { createFileRoute, Link, Outlet, useChildMatches } from "@tanstack/react-router";
 import { openStoredFile } from "@/lib/client-files";
 import { useEffect, useMemo, useState } from "react";
@@ -8,8 +9,8 @@ import { formatDate, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/_authed/accounts")({
-  validateSearch: (s: Record<string, unknown>) => ({
-    filter: s.filter === "outstanding" || s.filter === "overdue" || s.filter === "collected" ? s.filter : undefined,
+  validateSearch: (s: Record<string, unknown>) => optionalSearch({
+    filter: (["outstanding", "overdue", "collected"] as const).find((f) => f === s.filter),
   }),
   component: AccountsRoute,
 });

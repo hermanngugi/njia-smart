@@ -1,3 +1,4 @@
+import { optionalSearch } from "@/lib/utils";
 import { createFileRoute, Link, Outlet, useChildMatches } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,7 +16,7 @@ type Chip = (typeof FILTERS)[number];
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
 export const Route = createFileRoute("/_authed/audit")({
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>) => optionalSearch({
     status: FILTERS.find((x) => x === s.status),
     owner: str(s.owner),
     client: str(s.client),

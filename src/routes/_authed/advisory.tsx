@@ -1,3 +1,4 @@
+import type { TablesUpdate } from "@/integrations/supabase/types";
 import { createFileRoute } from "@tanstack/react-router";
 import { openStoredFile } from "@/lib/client-files";
 import { notifyUser } from "@/lib/notify";
@@ -237,7 +238,7 @@ function AdvisoryPage() {
     await openCase({ id: data.id });
   }
 
-  async function updateCase(patch: Record<string, any>) {
+  async function updateCase(patch: TablesUpdate<"advisory_projects">) {
     if (!selected) return;
     const { error } = await supabase.from("advisory_projects").update(patch).eq("id", selected.id);
     if (error) {
@@ -473,7 +474,7 @@ function AdvisoryPage() {
                 <div className="border rounded-lg p-3 space-y-2">
                   <div className="text-xs font-medium">Case status</div>
                   {isAdmin || selected.status !== "completed" ? (
-                    <select value={selected.status} onChange={(e) => updateCase({ status: e.target.value })} className="w-full h-9 px-2 rounded-md border bg-background text-sm">
+                    <select value={selected.status} onChange={(e) => updateCase({ status: e.target.value as TablesUpdate<"advisory_projects">["status"] })} className="w-full h-9 px-2 rounded-md border bg-background text-sm">
                       {STATUSES.filter((status) => isAdmin || status.key !== "completed").map((status) => <option key={status.key} value={status.key}>{status.label}</option>)}
                     </select>
                   ) : (
