@@ -33,19 +33,29 @@ function AuthedLayout() {
         <div className="max-w-md text-center">
           <h1 className="text-xl font-semibold">Pending role assignment</h1>
           <p className="text-sm text-muted-foreground mt-2">
-            Your account exists but hasn't been assigned a role yet. Please ask the Director or an Admin to assign you a role.
+            Your account exists but hasn't been assigned a role yet. Please ask the Director or an
+            Admin to assign you a role.
           </p>
           <button
-            onClick={async () => { await supabase.auth.signOut(); navigate({ to: "/login", search: { next: undefined } }); }}
+            onClick={async () => {
+              await supabase.auth.signOut();
+              navigate({ to: "/login", search: { next: undefined } });
+            }}
             className="mt-6 h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm"
-          >Sign out</button>
+          >
+            Sign out
+          </button>
         </div>
       </div>
     );
   }
-  return <AppShell><IdleSessionGuard onSignOut={signOut} /><Outlet /></AppShell>;
+  return (
+    <AppShell>
+      <IdleSessionGuard onSignOut={signOut} />
+      <Outlet />
+    </AppShell>
+  );
 }
-
 
 /**
  * Signs users out after prolonged inactivity, with a warning before expiry.
@@ -91,7 +101,9 @@ function IdleSessionGuard({ onSignOut }: { onSignOut: () => Promise<void> }) {
         countdownTimer.current = setInterval(() => {
           setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
         }, 1000);
-        logoutTimer.current = setTimeout(() => { void endSession(); }, 120_000);
+        logoutTimer.current = setTimeout(() => {
+          void endSession();
+        }, 120_000);
       }, warningAt);
     };
     const onActivity = () => {
@@ -102,7 +114,14 @@ function IdleSessionGuard({ onSignOut }: { onSignOut: () => Promise<void> }) {
     };
     const continueWorking = () => schedule();
     window.addEventListener("njia-session-continue", continueWorking);
-    const events: (keyof WindowEventMap)[] = ["pointerdown", "pointermove", "keydown", "scroll", "touchstart", "click"];
+    const events: (keyof WindowEventMap)[] = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "scroll",
+      "touchstart",
+      "click",
+    ];
     events.forEach((event) => window.addEventListener(event, onActivity, { passive: true }));
     schedule();
     return () => {
@@ -116,7 +135,10 @@ function IdleSessionGuard({ onSignOut }: { onSignOut: () => Promise<void> }) {
   const minutes = Math.floor(secondsLeft / 60);
   const seconds = secondsLeft % 60;
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="presentation">
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+      role="presentation"
+    >
       <section
         role="alertdialog"
         aria-modal="true"
@@ -124,23 +146,39 @@ function IdleSessionGuard({ onSignOut }: { onSignOut: () => Promise<void> }) {
         aria-describedby="idle-timeout-description"
         className="w-full max-w-md rounded-xl border bg-background p-6 text-foreground shadow-xl"
       >
-        <h2 id="idle-timeout-title" className="text-lg font-semibold">Are you still there?</h2>
+        <h2 id="idle-timeout-title" className="text-lg font-semibold">
+          Are you still there?
+        </h2>
         <p id="idle-timeout-description" className="mt-2 text-sm text-muted-foreground">
-          For your security, Njia Smart will sign you out because of inactivity in {minutes}:{String(seconds).padStart(2, "0")}.
-          Save any work before your session ends.
+          For your security, Njia Smart will sign you out because of inactivity in {minutes}:
+          {String(seconds).padStart(2, "0")}. Save any work before your session ends.
         </p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
-            onClick={() => { void (async () => { setSigningOut(true); await onSignOutRef.current(); navigate({ to: "/login", search: { next: undefined }, replace: true }); })(); }}
+            onClick={() => {
+              void (async () => {
+                setSigningOut(true);
+                await onSignOutRef.current();
+                navigate({ to: "/login", search: { next: undefined }, replace: true });
+              })();
+            }}
             className="inline-flex h-10 items-center justify-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
-          >Sign out now</button>
+          >
+            Sign out now
+          </button>
           <button
             type="button"
             autoFocus
-            onClick={() => { setWarning(false); setSecondsLeft(120); window.dispatchEvent(new Event("njia-session-continue")); }}
+            onClick={() => {
+              setWarning(false);
+              setSecondsLeft(120);
+              window.dispatchEvent(new Event("njia-session-continue"));
+            }}
             className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >Continue working</button>
+          >
+            Continue working
+          </button>
         </div>
       </section>
     </div>

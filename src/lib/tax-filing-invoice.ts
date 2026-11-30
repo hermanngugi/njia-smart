@@ -6,12 +6,23 @@ import { supabase } from "@/integrations/supabase/client";
 // client per month); these helpers only call it and normalise the result.
 
 export type TaxInvoiceLine = { returnId: string; description: string; amount: number };
-export type TaxInvoiceResult = { invoiceId: string; invoiceNumber: string | null; created: boolean };
+export type TaxInvoiceResult = {
+  invoiceId: string;
+  invoiceNumber: string | null;
+  created: boolean;
+};
 
 /** Creates (or extends) the client's monthly tax invoice. Throws with the database's message on failure. */
 export async function createTaxFilingInvoice(lines: TaxInvoiceLine[]): Promise<TaxInvoiceResult> {
-  const payload = lines.map(l => ({ return_id: l.returnId, description: l.description, amount: l.amount }));
-  const { data, error } = await supabase.rpc("create_tax_filing_invoice" as any, { _items: payload } as any);
+  const payload = lines.map((l) => ({
+    return_id: l.returnId,
+    description: l.description,
+    amount: l.amount,
+  }));
+  const { data, error } = await supabase.rpc(
+    "create_tax_filing_invoice" as any,
+    { _items: payload } as any,
+  );
   if (error) throw error;
   if (!data) throw new Error("Could not create the tax invoice.");
   // Older database versions returned only the invoice id; newer ones return an object.
@@ -26,7 +37,13 @@ export async function createTaxFilingInvoice(lines: TaxInvoiceLine[]): Promise<T
 }
 
 /** Marks the given returns filed in one update. `filed` is how many rows actually changed (permissions can filter some out). */
-export async function markReturnsFiled(ids: string[]): Promise<{ filed: number; error: string | null }> {
-  const { data, error } = await supabase.from("tax_returns").update({ status: "filed" }).in("id", ids).select("id");
+export async function markReturnsFiled(
+  ids: string[],
+): Promise<{ filed: number; error: string | null }> {
+  const { data, error } = await supabase
+    .from("tax_returns")
+    .update({ status: "filed" })
+    .in("id", ids)
+    .select("id");
   return { filed: data?.length ?? 0, error: error?.message ?? null };
 }

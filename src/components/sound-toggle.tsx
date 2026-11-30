@@ -4,11 +4,17 @@ import { isSoundMuted, setSoundMuted } from "@/lib/sound";
 
 export function SoundToggle() {
   const [muted, setMuted] = useState(false);
-  useEffect(() => { setMuted(isSoundMuted()); }, []);
+  useEffect(() => {
+    setMuted(isSoundMuted());
+  }, []);
 
   return (
     <button
-      onClick={() => { const next = !muted; setSoundMuted(next); setMuted(next); }}
+      onClick={() => {
+        const next = !muted;
+        setSoundMuted(next);
+        setMuted(next);
+      }}
       title={muted ? "Unmute notification sounds" : "Mute notification sounds"}
       className="p-2 rounded-md hover:bg-muted text-muted-foreground"
     >

@@ -52,13 +52,35 @@ export type ModuleKey =
 const RANK: Record<AccessLevel, number> = { none: 0, assigned: 1, view: 2, full: 3 };
 
 const ALL_MODULES: ModuleKey[] = [
-  "dashboard", "clients", "audit", "tax", "advisory",
-  "outsourced_accounting", "payroll_management", "financial_business_management",
-  "ict", "ict_service_desk", "tasks", "accounts", "integrations", "documents", "calendar", "announcements",
-  "hr", "team", "activity", "settings", "notifications", "chat",
+  "dashboard",
+  "clients",
+  "audit",
+  "tax",
+  "advisory",
+  "outsourced_accounting",
+  "payroll_management",
+  "financial_business_management",
+  "ict",
+  "ict_service_desk",
+  "tasks",
+  "accounts",
+  "integrations",
+  "documents",
+  "calendar",
+  "announcements",
+  "hr",
+  "team",
+  "activity",
+  "settings",
+  "notifications",
+  "chat",
 ];
 
-function levels(full: ModuleKey[] = [], view: ModuleKey[] = [], assigned: ModuleKey[] = []): Record<ModuleKey, AccessLevel> {
+function levels(
+  full: ModuleKey[] = [],
+  view: ModuleKey[] = [],
+  assigned: ModuleKey[] = [],
+): Record<ModuleKey, AccessLevel> {
   const out = {} as Record<ModuleKey, AccessLevel>;
   for (const m of ALL_MODULES) out[m] = "none";
   for (const m of view) out[m] = "view";
@@ -80,32 +102,71 @@ export const ROLE_ACCESS: Record<AppRole, Record<ModuleKey, AccessLevel>> = {
   // other service lines/hr; no access to team.
   ict_officer: levels(
     ["ict", "documents", "calendar", "settings", "activity", ...EVERYONE_FULL],
-    ["clients", "audit", "tax", "advisory", "outsourced_accounting", "payroll_management", "financial_business_management", "hr"]
+    [
+      "clients",
+      "audit",
+      "tax",
+      "advisory",
+      "outsourced_accounting",
+      "payroll_management",
+      "financial_business_management",
+      "hr",
+    ],
   ),
 
   // 3. Audit manager & Tax consultant — full on audit/tax ops, view on
   // clients, the other service lines, advisory and hr.
   audit_manager: levels(
     ["audit", "tax", "documents", "calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "outsourced_accounting", "payroll_management", "financial_business_management", "advisory", "hr"]
+    [
+      "clients",
+      "outsourced_accounting",
+      "payroll_management",
+      "financial_business_management",
+      "advisory",
+      "hr",
+    ],
   ),
   tax_consultant: levels(
     ["audit", "tax", "documents", "calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "outsourced_accounting", "payroll_management", "financial_business_management", "advisory", "hr"]
+    [
+      "clients",
+      "outsourced_accounting",
+      "payroll_management",
+      "financial_business_management",
+      "advisory",
+      "hr",
+    ],
   ),
 
   // 4. Advisory — full only on advisory itself (+documents/calendar/
   // settings); view on clients/audit/tax/the other three service lines/hr.
   advisory_officer: levels(
     ["advisory", "documents", "calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "audit", "tax", "outsourced_accounting", "payroll_management", "financial_business_management", "hr"]
+    [
+      "clients",
+      "audit",
+      "tax",
+      "outsourced_accounting",
+      "payroll_management",
+      "financial_business_management",
+      "hr",
+    ],
   ),
 
   // 5. Accountant — full on the three service lines it runs plus documents/
   // calendar/settings; view on clients/audit/tax/advisory/hr; no ICT access.
   accountant: levels(
-    ["outsourced_accounting", "payroll_management", "financial_business_management", "documents", "calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "audit", "tax", "advisory", "hr"]
+    [
+      "outsourced_accounting",
+      "payroll_management",
+      "financial_business_management",
+      "documents",
+      "calendar",
+      "settings",
+      ...EVERYONE_FULL,
+    ],
+    ["clients", "audit", "tax", "advisory", "hr"],
   ),
 
   // 6. Assistants & interns — full on calendar/settings (+announcements);
@@ -113,33 +174,30 @@ export const ROLE_ACCESS: Record<AppRole, Record<ModuleKey, AccessLevel>> = {
   // advisory or ICT.
   accounts_assistant: levels(
     ["calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "audit", "tax", "documents", "hr"]
+    ["clients", "audit", "tax", "documents", "hr"],
   ),
   tax_assistant: levels(
     ["calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "audit", "tax", "documents", "hr"]
+    ["clients", "audit", "tax", "documents", "hr"],
   ),
   audit_assistant: levels(
     ["calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "audit", "tax", "documents", "hr"]
+    ["clients", "audit", "tax", "documents", "hr"],
   ),
   intern: levels(
     ["calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "audit", "tax", "documents", "hr"]
+    ["clients", "audit", "tax", "documents", "hr"],
   ),
 
   // 7. Marketing — full on calendar/settings; view on clients/documents/
   // advisory/hr.
   marketing: levels(
     ["calendar", "settings", ...EVERYONE_FULL],
-    ["clients", "documents", "advisory", "hr"]
+    ["clients", "documents", "advisory", "hr"],
   ),
 
   // 8. Internal admin — full on calendar/settings; view on hr only.
-  internal_admin: levels(
-    ["calendar", "settings", ...EVERYONE_FULL],
-    ["hr"]
-  ),
+  internal_admin: levels(["calendar", "settings", ...EVERYONE_FULL], ["hr"]),
 };
 
 // Integration access is limited to clients the user is assigned to.
@@ -182,7 +240,11 @@ for (const role of Object.keys(ROLE_ACCESS) as AppRole[]) {
 // policies (migration 20261002090000_accounts_own_invoices_only.sql).
 for (const role of Object.keys(ROLE_ACCESS) as AppRole[]) {
   ROLE_ACCESS[role].accounts =
-    role === "director" || role === "admin" ? "full" : role === "internal_admin" ? "none" : "assigned";
+    role === "director" || role === "admin"
+      ? "full"
+      : role === "internal_admin"
+        ? "none"
+        : "assigned";
 }
 
 // Team (staff management) — Director and Admin only.
@@ -219,7 +281,8 @@ export function isAssignedOnly(roles: AppRole[], moduleKey: ModuleKey): boolean 
 /** Can the user create new records in this module? */
 export function canCreate(roles: AppRole[], moduleKey: ModuleKey): boolean {
   const level = getModuleAccess(roles, moduleKey);
-  if (moduleKey === "tasks" || moduleKey === "ict_service_desk") return level === "full" || level === "assigned";
+  if (moduleKey === "tasks" || moduleKey === "ict_service_desk")
+    return level === "full" || level === "assigned";
   return level === "full";
 }
 
@@ -241,7 +304,7 @@ export function canDelete(
   roles: AppRole[],
   moduleKey: ModuleKey,
   record: { createdBy?: string | null },
-  currentUserId?: string | null
+  currentUserId?: string | null,
 ): boolean {
   if (roles.some((r) => ADMIN_OVERRIDE_ROLES.includes(r))) return true;
   if (!canUse(roles, moduleKey)) return false;

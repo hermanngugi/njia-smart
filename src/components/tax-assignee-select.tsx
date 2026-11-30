@@ -13,14 +13,20 @@ type Staff = { id: string; full_name: string | null };
  * Resolves true when the assignment was saved.
  */
 export async function assignTaxReturn(
-  returnId: string, newId: string | null, currentUserId?: string | null, label?: string,
+  returnId: string,
+  newId: string | null,
+  currentUserId?: string | null,
+  label?: string,
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from("tax_returns")
     .update({ assigned_to: newId } as any)
     .eq("id", returnId)
     .select("id");
-  if (error) { toast.error(error.message); return false; }
+  if (error) {
+    toast.error(error.message);
+    return false;
+  }
   if (!data || data.length === 0) {
     toast.error("You don't have permission to assign this filing.");
     return false;
@@ -48,7 +54,13 @@ export async function assignTaxReturn(
  *  - notifies the new assignee
  */
 export function TaxAssigneeSelect({
-  returnId, value, staff, assignedAt, label, onChanged, className = "",
+  returnId,
+  value,
+  staff,
+  assignedAt,
+  label,
+  onChanged,
+  className = "",
 }: {
   returnId: string;
   value: string | null | undefined;
@@ -73,14 +85,21 @@ export function TaxAssigneeSelect({
       <select
         value={value ?? ""}
         disabled={busy}
-        onChange={e => change(e.target.value)}
+        onChange={(e) => change(e.target.value)}
         className="h-7 px-2 rounded border bg-background text-xs max-w-[150px]"
       >
         <option value="">Unassigned</option>
-        {staff.map(s => <option key={s.id} value={s.id}>{s.full_name ?? "Unnamed"}</option>)}
+        {staff.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.full_name ?? "Unnamed"}
+          </option>
+        ))}
       </select>
       {value && assignedAt && (
-        <div className="text-[10px] text-muted-foreground mt-0.5" title={`Assigned ${formatDateTime(assignedAt)}`}>
+        <div
+          className="text-[10px] text-muted-foreground mt-0.5"
+          title={`Assigned ${formatDateTime(assignedAt)}`}
+        >
           Assigned {formatDateTime(assignedAt)}
         </div>
       )}

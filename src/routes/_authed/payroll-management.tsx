@@ -5,7 +5,11 @@ export const Route = createFileRoute("/_authed/payroll-management")({
   head: () => ({
     meta: [
       { title: "Payroll Management | G.K Nahashon & Company" },
-      { name: "description", content: "Payroll management engagements — clients, work in progress, billing and documentation." },
+      {
+        name: "description",
+        content:
+          "Payroll management engagements — clients, work in progress, billing and documentation.",
+      },
     ],
   }),
   component: () => (

@@ -110,10 +110,7 @@ function basicAuthorization(config: QboConfig): string {
   return `Basic ${btoa(`${config.clientId}:${config.clientSecret}`)}`;
 }
 
-async function tokenRequest(
-  config: QboConfig,
-  body: URLSearchParams,
-): Promise<QboTokenResponse> {
+async function tokenRequest(config: QboConfig, body: URLSearchParams): Promise<QboTokenResponse> {
   const response = await fetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: {
@@ -126,12 +123,18 @@ async function tokenRequest(
     signal: AbortSignal.timeout(20_000),
   });
 
-  const payload = await response.json().catch(() => null) as
-    | (Partial<QboTokenResponse> & { error?: string })
-    | null;
+  const payload = (await response.json().catch(() => null)) as
+    (Partial<QboTokenResponse> & { error?: string }) | null;
 
-  if (!response.ok || !payload || !payload.access_token || !payload.refresh_token || !payload.token_type) {
-    const errorCode = typeof payload?.error === "string" ? payload.error.slice(0, 80) : `http_${response.status}`;
+  if (
+    !response.ok ||
+    !payload ||
+    !payload.access_token ||
+    !payload.refresh_token ||
+    !payload.token_type
+  ) {
+    const errorCode =
+      typeof payload?.error === "string" ? payload.error.slice(0, 80) : `http_${response.status}`;
     throw new QboOAuthError(errorCode, "Intuit did not return a valid token response.");
   }
 
@@ -163,10 +166,7 @@ export async function exchangeQboAuthorizationCode(
   return tokenRequest(config, body);
 }
 
-async function refreshQboToken(
-  config: QboConfig,
-  refreshToken: string,
-): Promise<QboTokenResponse> {
+async function refreshQboToken(config: QboConfig, refreshToken: string): Promise<QboTokenResponse> {
   const body = new URLSearchParams({
     grant_type: "refresh_token",
     refresh_token: refreshToken,
@@ -180,13 +180,14 @@ export function tokenExpiryDates(tokens: QboTokenResponse, now = Date.now()) {
   return {
     accessTokenExpiresAt: new Date(now + tokens.expires_in * 1000).toISOString(),
     refreshTokenExpiresAt: new Date(now + refreshSeconds * 1000).toISOString(),
-    hardExpiryAt: hardSeconds
-      ? new Date(now + hardSeconds * 1000).toISOString()
-      : undefined,
+    hardExpiryAt: hardSeconds ? new Date(now + hardSeconds * 1000).toISOString() : undefined,
   };
 }
 
-export function credentialBundle(tokens: QboTokenResponse, hardExpiryAt?: string): QboCredentialBundle {
+export function credentialBundle(
+  tokens: QboTokenResponse,
+  hardExpiryAt?: string,
+): QboCredentialBundle {
   return {
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
@@ -263,7 +264,10 @@ async function markQboReconnectRequired(integrationId: string, code: string) {
  * Intuit rotates refresh tokens. A database lock ensures only one invocation
  * can exchange a refresh token at a time.
  */
-export async function getFreshQboAccessToken(integrationId: string, forceRefresh = false): Promise<string> {
+export async function getFreshQboAccessToken(
+  integrationId: string,
+  forceRefresh = false,
+): Promise<string> {
   const config = getQboConfig();
   const connectionResult = await adminDb
     .from("client_integrations")
@@ -329,7 +333,10 @@ export async function getFreshQboAccessToken(integrationId: string, forceRefresh
     }
 
     credentials = await readQboCredentials(integrationId);
-    if (credentials.hard_expiry_at && new Date(credentials.hard_expiry_at).getTime() <= refreshedAt) {
+    if (
+      credentials.hard_expiry_at &&
+      new Date(credentials.hard_expiry_at).getTime() <= refreshedAt
+    ) {
       await markQboReconnectRequired(integrationId, "refresh_token_hard_expired");
       throw new QboOAuthError("refresh_token_hard_expired", "Reconnect the QuickBooks company.");
     }
@@ -337,7 +344,11 @@ export async function getFreshQboAccessToken(integrationId: string, forceRefresh
     const expiries = tokenExpiryDates(tokens, refreshedAt);
     const merged: QboCredentialBundle = {
       ...credentialBundle(tokens, expiries.hardExpiryAt ?? credentials.hard_expiry_at),
-      ...(tokens.scope ? { scope: tokens.scope } : credentials.scope ? { scope: credentials.scope } : {}),
+      ...(tokens.scope
+        ? { scope: tokens.scope }
+        : credentials.scope
+          ? { scope: credentials.scope }
+          : {}),
     };
 
     await storeQboCredentials({

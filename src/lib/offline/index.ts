@@ -23,7 +23,11 @@ export { pendingChangeCount, retryFailed, discardChange, flush as syncNow } from
 const UID_KEY = "naha-offline-uid";
 
 export function getStoredUserId(): string | null {
-  try { return localStorage.getItem(UID_KEY); } catch { return null; }
+  try {
+    return localStorage.getItem(UID_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /** The saved session (even if its token has expired) - used only while offline. */
@@ -37,12 +41,18 @@ export function readStoredSession(): any | null {
         if (s?.user?.id && s?.access_token) return s;
       }
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return null;
 }
 
 export async function clearOfflineData() {
-  try { localStorage.removeItem(UID_KEY); } catch { /* ignore */ }
+  try {
+    localStorage.removeItem(UID_KEY);
+  } catch {
+    /* ignore */
+  }
   await clearAllOfflineData();
   await refreshCounts();
 }
@@ -55,29 +65,48 @@ function install() {
   try {
     const rest: any = (supabase as any).rest;
     const authedFetch = rest?.fetch;
-    const url: string | undefined = (supabase as any).supabaseUrl ?? (import.meta as any).env?.VITE_SUPABASE_URL;
+    const url: string | undefined =
+      (supabase as any).supabaseUrl ?? (import.meta as any).env?.VITE_SUPABASE_URL;
     if (typeof authedFetch !== "function" || !url) {
       console.warn("[offline] supabase client shape not recognised - offline support disabled");
       return;
     }
     const restBase = `${url.replace(/\/$/, "")}/rest/v1/`;
-    const apikey: string = (supabase as any).supabaseKey ?? (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY ?? "";
+    const apikey: string =
+      (supabase as any).supabaseKey ??
+      (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY ??
+      "";
     const rawFetch = window.fetch.bind(window);
 
     // Remember who is signed in (the token may be expired while offline).
     const s0 = readStoredSession();
-    if (s0?.user?.id) { try { localStorage.setItem(UID_KEY, s0.user.id); } catch { /* ignore */ } }
+    if (s0?.user?.id) {
+      try {
+        localStorage.setItem(UID_KEY, s0.user.id);
+      } catch {
+        /* ignore */
+      }
+    }
     supabase.auth.onAuthStateChange((event: string, session: { user?: { id?: string } } | null) => {
       try {
         if (session?.user?.id) localStorage.setItem(UID_KEY, session.user.id);
         else if (event === "SIGNED_OUT") localStorage.removeItem(UID_KEY);
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     });
 
     status.initStatus({
       probeEveryMs: cfg.probeIntervalMs,
       // any HTTP answer (even 401) means the server is reachable
-      probe: () => rawFetch(`${url.replace(/\/$/, "")}/auth/v1/health`, { headers: { apikey }, cache: "no-store" }).then(() => true, () => false),
+      probe: () =>
+        rawFetch(`${url.replace(/\/$/, "")}/auth/v1/health`, {
+          headers: { apikey },
+          cache: "no-store",
+        }).then(
+          () => true,
+          () => false,
+        ),
       onReconnect: () => scheduleFlush(300),
     });
 
@@ -85,11 +114,18 @@ function install() {
       rawFetch,
       apiKey: apikey,
       getUserId: getStoredUserId,
-      getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
-      refreshToken: async () => (await supabase.auth.refreshSession()).data.session?.access_token ?? null,
+      getAccessToken: async () =>
+        (await supabase.auth.getSession()).data.session?.access_token ?? null,
+      refreshToken: async () =>
+        (await supabase.auth.refreshSession()).data.session?.access_token ?? null,
       notify: (kind, count) => {
-        if (kind === "synced") toast.success(`${count} offline change${count > 1 ? "s" : ""} synced`);
-        else toast.error(`${count} change${count > 1 ? "s" : ""} couldn't sync - open the offline menu (top bar) to review`, { duration: 10000 });
+        if (kind === "synced")
+          toast.success(`${count} offline change${count > 1 ? "s" : ""} synced`);
+        else
+          toast.error(
+            `${count} change${count > 1 ? "s" : ""} couldn't sync - open the offline menu (top bar) to review`,
+            { duration: 10000 },
+          );
       },
     });
 
@@ -99,7 +135,10 @@ function install() {
       apiKey: apikey,
       getUserId: getStoredUserId,
       scheduleFlush: () => scheduleFlush(status.isOnline() ? 500 : cfg.retryIntervalMs),
-      onQueued: () => toast.info("Saved on this device - it will sync when you're back online", { id: "offline-queued" }),
+      onQueued: () =>
+        toast.info("Saved on this device - it will sync when you're back online", {
+          id: "offline-queued",
+        }),
     });
 
     // Pages call auth.getUser() to stamp "created by"; that is a network call.
@@ -107,11 +146,22 @@ function install() {
     const auth: any = supabase.auth;
     const origGetUser = auth.getUser.bind(auth);
     auth.getUser = async (jwt?: string) => {
-      const fallback = () => { const s = readStoredSession(); return s?.user ? { data: { user: s.user }, error: null } : null; };
-      if (!jwt && !status.isOnline()) { const f = fallback(); if (f) return f; }
+      const fallback = () => {
+        const s = readStoredSession();
+        return s?.user ? { data: { user: s.user }, error: null } : null;
+      };
+      if (!jwt && !status.isOnline()) {
+        const f = fallback();
+        if (f) return f;
+      }
       try {
         const res = await origGetUser(jwt);
-        if (res?.error && !jwt && ["AuthRetryableFetchError", "AuthSessionMissingError"].includes(res.error.name)) return fallback() ?? res;
+        if (
+          res?.error &&
+          !jwt &&
+          ["AuthRetryableFetchError", "AuthSessionMissingError"].includes(res.error.name)
+        )
+          return fallback() ?? res;
         return res;
       } catch (e) {
         const f = !jwt ? fallback() : null;

@@ -92,9 +92,21 @@ export function useAuditData(engagementId: string) {
     setLoading(true);
     const db = supabase as any;
     const [procRes, riskRes, defRes] = await Promise.all([
-      db.from("audit_engagement_procedures").select("*").eq("engagement_id", engagementId).order("created_at"),
-      db.from("audit_risks").select("*").eq("engagement_id", engagementId).order("created_at", { ascending: false }),
-      db.from("audit_procedure_definitions").select("*").eq("pack_id", PACK_ID).eq("pack_version", PACK_VERSION),
+      db
+        .from("audit_engagement_procedures")
+        .select("*")
+        .eq("engagement_id", engagementId)
+        .order("created_at"),
+      db
+        .from("audit_risks")
+        .select("*")
+        .eq("engagement_id", engagementId)
+        .order("created_at", { ascending: false }),
+      db
+        .from("audit_procedure_definitions")
+        .select("*")
+        .eq("pack_id", PACK_ID)
+        .eq("pack_version", PACK_VERSION),
     ]);
     const firstError = procRes.error || riskRes.error || defRes.error;
     if (firstError) {
@@ -107,10 +119,24 @@ export function useAuditData(engagementId: string) {
     const ids: string[] = procRows.map((p) => p.id);
     const [resultRes, signoffRes, evidenceRes, linkRes] = ids.length
       ? await Promise.all([
-          db.from("audit_procedure_results").select("*").in("engagement_procedure_id", ids).order("prepared_at", { ascending: false }),
-          db.from("audit_signoffs").select("*").in("engagement_procedure_id", ids).order("signed_at", { ascending: false }),
-          db.from("audit_evidence_links").select("engagement_procedure_id, workpaper_id").in("engagement_procedure_id", ids),
-          db.from("audit_risk_procedure_links").select("risk_id, engagement_procedure_id").in("engagement_procedure_id", ids),
+          db
+            .from("audit_procedure_results")
+            .select("*")
+            .in("engagement_procedure_id", ids)
+            .order("prepared_at", { ascending: false }),
+          db
+            .from("audit_signoffs")
+            .select("*")
+            .in("engagement_procedure_id", ids)
+            .order("signed_at", { ascending: false }),
+          db
+            .from("audit_evidence_links")
+            .select("engagement_procedure_id, workpaper_id")
+            .in("engagement_procedure_id", ids),
+          db
+            .from("audit_risk_procedure_links")
+            .select("risk_id, engagement_procedure_id")
+            .in("engagement_procedure_id", ids),
         ])
       : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
     if (resultRes.error || signoffRes.error) {
@@ -121,11 +147,16 @@ export function useAuditData(engagementId: string) {
 
     const defs = new Map<string, any>((defRes.data ?? []).map((d: any) => [d.procedure_id, d]));
     const latestResult = new Map<string, ProcedureResult>();
-    for (const r of resultRes.data ?? []) if (!latestResult.has(r.engagement_procedure_id)) latestResult.set(r.engagement_procedure_id, r);
+    for (const r of resultRes.data ?? [])
+      if (!latestResult.has(r.engagement_procedure_id))
+        latestResult.set(r.engagement_procedure_id, r);
     const latestSignoff = new Map<string, Signoff>();
-    for (const s of signoffRes.data ?? []) if (!latestSignoff.has(s.engagement_procedure_id)) latestSignoff.set(s.engagement_procedure_id, s);
+    for (const s of signoffRes.data ?? [])
+      if (!latestSignoff.has(s.engagement_procedure_id))
+        latestSignoff.set(s.engagement_procedure_id, s);
     const evidenceBy = new Map<string, string[]>();
-    for (const e of evidenceRes.data ?? []) push(evidenceBy, e.engagement_procedure_id, e.workpaper_id);
+    for (const e of evidenceRes.data ?? [])
+      push(evidenceBy, e.engagement_procedure_id, e.workpaper_id);
     const risksByProc = new Map<string, string[]>();
     const procsByRisk = new Map<string, string[]>();
     for (const l of linkRes.data ?? []) {
@@ -133,66 +164,105 @@ export function useAuditData(engagementId: string) {
       push(procsByRisk, l.risk_id, l.engagement_procedure_id);
     }
 
-    const packOrder = new Map((getAuditProcedurePack(PACK_ID, PACK_VERSION)?.procedures ?? []).map((p, i) => [p.id, i]));
-    const rows: ProcedureRow[] = procRows.map((p) => {
-      const d = defs.get(p.procedure_id);
-      const def = d?.definition ?? {};
-      return {
-        id: p.id,
-        procedure_id: p.procedure_id,
-        pack_id: p.pack_id,
-        pack_version: p.pack_version,
-        status: p.status,
-        assigned_to: p.assigned_to ?? null,
-        assigned_reviewer_id: p.assigned_reviewer_id ?? null,
-        due_date: p.due_date ?? null,
-        title: d?.title ?? p.procedure_id,
-        sectionId: d?.section_id ?? "planning",
-        required: d?.required ?? true,
-        standardRefs: d?.standard_references ?? [],
-        objective: def.objective ?? "",
-        expectedEvidence: def.expectedEvidence ?? [],
-        dependencies: def.dependencies ?? [],
-        latest: latestResult.get(p.id) ?? null,
-        latestSignoff: latestSignoff.get(p.id) ?? null,
-        evidenceWorkpaperIds: evidenceBy.get(p.id) ?? [],
-        riskIds: risksByProc.get(p.id) ?? [],
-      };
-    }).sort((a, b) => (packOrder.get(a.procedure_id) ?? 999) - (packOrder.get(b.procedure_id) ?? 999));
+    const packOrder = new Map(
+      (getAuditProcedurePack(PACK_ID, PACK_VERSION)?.procedures ?? []).map((p, i) => [p.id, i]),
+    );
+    const rows: ProcedureRow[] = procRows
+      .map((p) => {
+        const d = defs.get(p.procedure_id);
+        const def = d?.definition ?? {};
+        return {
+          id: p.id,
+          procedure_id: p.procedure_id,
+          pack_id: p.pack_id,
+          pack_version: p.pack_version,
+          status: p.status,
+          assigned_to: p.assigned_to ?? null,
+          assigned_reviewer_id: p.assigned_reviewer_id ?? null,
+          due_date: p.due_date ?? null,
+          title: d?.title ?? p.procedure_id,
+          sectionId: d?.section_id ?? "planning",
+          required: d?.required ?? true,
+          standardRefs: d?.standard_references ?? [],
+          objective: def.objective ?? "",
+          expectedEvidence: def.expectedEvidence ?? [],
+          dependencies: def.dependencies ?? [],
+          latest: latestResult.get(p.id) ?? null,
+          latestSignoff: latestSignoff.get(p.id) ?? null,
+          evidenceWorkpaperIds: evidenceBy.get(p.id) ?? [],
+          riskIds: risksByProc.get(p.id) ?? [],
+        };
+      })
+      .sort(
+        (a, b) => (packOrder.get(a.procedure_id) ?? 999) - (packOrder.get(b.procedure_id) ?? 999),
+      );
 
     setProcedures(rows);
-    setRisks((riskRes.data ?? []).map((r: any) => ({ ...r, assertions: Array.isArray(r.assertions) ? r.assertions : [], procedureIds: procsByRisk.get(r.id) ?? [] })));
+    setRisks(
+      (riskRes.data ?? []).map((r: any) => ({
+        ...r,
+        assertions: Array.isArray(r.assertions) ? r.assertions : [],
+        procedureIds: procsByRisk.get(r.id) ?? [],
+      })),
+    );
     setError(null);
     setLoading(false);
   }, [engagementId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   /** Creates the checklist for this engagement from the active pack (safe to run twice). */
   async function initialize() {
     setInitializing(true);
     const db = supabase as any;
-    const { data: defs, error: defError } = await db.from("audit_procedure_definitions")
-      .select("procedure_id").eq("pack_id", PACK_ID).eq("pack_version", PACK_VERSION).eq("enabled", true);
-    if (defError) { toast.error(defError.message); setInitializing(false); return; }
-    if (!defs?.length) { toast.error("No audit procedures were found. Apply the audit database migrations first."); setInitializing(false); return; }
+    const { data: defs, error: defError } = await db
+      .from("audit_procedure_definitions")
+      .select("procedure_id")
+      .eq("pack_id", PACK_ID)
+      .eq("pack_version", PACK_VERSION)
+      .eq("enabled", true);
+    if (defError) {
+      toast.error(defError.message);
+      setInitializing(false);
+      return;
+    }
+    if (!defs?.length) {
+      toast.error("No audit procedures were found. Apply the audit database migrations first.");
+      setInitializing(false);
+      return;
+    }
     const rows = defs.map((d: { procedure_id: string }) => ({
-      engagement_id: engagementId, pack_id: PACK_ID, pack_version: PACK_VERSION,
-      procedure_id: d.procedure_id, created_by: user?.id ?? null,
+      engagement_id: engagementId,
+      pack_id: PACK_ID,
+      pack_version: PACK_VERSION,
+      procedure_id: d.procedure_id,
+      created_by: user?.id ?? null,
     }));
     const { error: upsertError } = await db.from("audit_engagement_procedures").upsert(rows, {
-      onConflict: "engagement_id,pack_id,pack_version,procedure_id", ignoreDuplicates: true,
+      onConflict: "engagement_id,pack_id,pack_version,procedure_id",
+      ignoreDuplicates: true,
     });
     setInitializing(false);
     if (upsertError) toast.error(upsertError.message);
-    else { toast.success("Audit checklist is ready"); await load(); }
+    else {
+      toast.success("Audit checklist is ready");
+      await load();
+    }
   }
 
   const sections: SectionGroup[] = useMemo(() => {
     const known = getAuditWorkspaceSections(PACK_ID, PACK_VERSION);
     const groups = known.map((s) => {
       const list = procedures.filter((p) => p.sectionId === s.id);
-      return { id: s.id, label: s.label, description: s.description, procedures: list, done: list.filter((p) => isDone(p.status)).length };
+      return {
+        id: s.id,
+        label: s.label,
+        description: s.description,
+        procedures: list,
+        done: list.filter((p) => isDone(p.status)).length,
+      };
     });
     return groups.filter((g) => g.procedures.length > 0);
   }, [procedures]);
@@ -200,7 +270,18 @@ export function useAuditData(engagementId: string) {
   const total = procedures.length;
   const done = procedures.filter((p) => isDone(p.status)).length;
 
-  return { loading, error, procedures, risks, sections, total, done, reload: load, initialize, initializing };
+  return {
+    loading,
+    error,
+    procedures,
+    risks,
+    sections,
+    total,
+    done,
+    reload: load,
+    initialize,
+    initializing,
+  };
 }
 
 export type AuditData = ReturnType<typeof useAuditData>;

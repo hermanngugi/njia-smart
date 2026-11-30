@@ -1,7 +1,13 @@
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
-  Outlet, Link, createRootRouteWithContext, useRouter, useRouterState, HeadContent, Scripts,
+  Outlet,
+  Link,
+  createRootRouteWithContext,
+  useRouter,
+  useRouterState,
+  HeadContent,
+  Scripts,
 } from "@tanstack/react-router";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/lib/auth";
@@ -19,7 +25,10 @@ function NotFoundComponent() {
           The page you're looking for doesn't exist.
         </p>
         <div className="mt-6">
-          <Link to="/" className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+          <Link
+            to="/"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
             Go home
           </Link>
         </div>
@@ -35,8 +44,16 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold">Something went wrong</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p>
-        <button onClick={() => { router.invalidate(); reset(); }} className="mt-6 inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
+        <p className="mt-2 text-sm text-muted-foreground">
+          {error instanceof Error ? error.message : String(error)}
+        </p>
+        <button
+          onClick={() => {
+            router.invalidate();
+            reset();
+          }}
+          className="mt-6 inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+        >
           Try again
         </button>
       </div>
@@ -48,17 +65,32 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, interactive-widget=resizes-content" },
+      {
+        name: "viewport",
+        content: "width=device-width, initial-scale=1, interactive-widget=resizes-content",
+      },
       { name: "theme-color", content: "#121932" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "G.K Nahashon" },
       { title: "G.K Nahashon & Company — Office Platform" },
-      { name: "description", content: "Centralized office management for accounting, audit, tax & advisory services in Kenya." },
+      {
+        name: "description",
+        content:
+          "Centralized office management for accounting, audit, tax & advisory services in Kenya.",
+      },
       { property: "og:title", content: "G.K Nahashon & Company — Office Platform" },
       { name: "twitter:title", content: "G.K Nahashon & Company — Office Platform" },
-      { property: "og:description", content: "Centralized office management for accounting, audit, tax & advisory services in Kenya." },
-      { name: "twitter:description", content: "Centralized office management for accounting, audit, tax & advisory services in Kenya." },
+      {
+        property: "og:description",
+        content:
+          "Centralized office management for accounting, audit, tax & advisory services in Kenya.",
+      },
+      {
+        name: "twitter:description",
+        content:
+          "Centralized office management for accounting, audit, tax & advisory services in Kenya.",
+      },
       { property: "og:image", content: "https://gk-nahashon.vercel.app/og-image.png" },
       { name: "twitter:image", content: "https://gk-nahashon.vercel.app/og-image.png" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -71,7 +103,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
+      },
     ],
   }),
   shellComponent: RootShell,
@@ -95,19 +130,30 @@ function RootShell({ children }: { children: React.ReactNode }) {
         />
         <HeadContent />
       </head>
-      <body>{children}<Scripts /></body>
+      <body>
+        {children}
+        <Scripts />
+      </body>
     </html>
   );
 }
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const isAuthed = useRouterState({ select: (s) => s.matches.some((m) => m.routeId.startsWith("/_authed")) });
+  const isAuthed = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId.startsWith("/_authed")),
+  });
   return (
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          {isAuthed ? <Outlet /> : <PageTransition><Outlet /></PageTransition>}
+          {isAuthed ? (
+            <Outlet />
+          ) : (
+            <PageTransition>
+              <Outlet />
+            </PageTransition>
+          )}
           <Toaster position="top-right" richColors />
         </AuthProvider>
       </QueryClientProvider>

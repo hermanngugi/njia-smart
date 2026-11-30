@@ -28,11 +28,11 @@ export function receiptFor(createdAt: string, member: MemberReceipt): ReceiptSta
 /** The tick shown on a message: the lowest state across everyone else in the chat. */
 export function overallReceipt(createdAt: string, allOthers: MemberReceipt[]): ReceiptState {
   const t = Date.parse(createdAt);
-  const others = allOthers.filter(m => !m.joined_at || Date.parse(m.joined_at) <= t);
+  const others = allOthers.filter((m) => !m.joined_at || Date.parse(m.joined_at) <= t);
   if (others.length === 0) return "sent";
-  const states = others.map(m => receiptFor(createdAt, m));
-  if (states.every(s => s === "read")) return "read";
-  if (states.every(s => s === "read" || s === "delivered")) return "delivered";
+  const states = others.map((m) => receiptFor(createdAt, m));
+  if (states.every((s) => s === "read")) return "read";
+  if (states.every((s) => s === "read" || s === "delivered")) return "delivered";
   return "sent";
 }
 
@@ -64,7 +64,9 @@ export function ReceiptRow({ name, state }: { name: string; state: ReceiptState 
   return (
     <div className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
       <span className="truncate">{name}</span>
-      <span className={`inline-flex items-center gap-1.5 text-xs ${state === "read" ? "text-sky-500" : "text-muted-foreground"}`}>
+      <span
+        className={`inline-flex items-center gap-1.5 text-xs ${state === "read" ? "text-sky-500" : "text-muted-foreground"}`}
+      >
         <Icon className="h-3.5 w-3.5" /> {RECEIPT_LABEL[state]}
       </span>
     </div>

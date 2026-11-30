@@ -5,7 +5,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { playIctRequestSound, playNotificationSound } from "@/lib/sound";
 
-type NotificationRow = { id: string; type: string; title: string; body: string | null; link: string | null };
+type NotificationRow = {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+};
 
 /**
  * Mounted once in AppShell so a sound + a short-lived toast popup fire for
@@ -27,7 +33,14 @@ export function useNotificationSound() {
     if (!user) return;
     const ch = supabase
       .channel("notif-sound-" + user.id)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${user.id}`,
+        },
         (payload) => {
           const n = payload.new as NotificationRow;
           const isDeadline = n.type === "deadline_reminder";
@@ -35,7 +48,11 @@ export function useNotificationSound() {
           const isCriticalIct = isIctRequest && n.title.toUpperCase().startsWith("CRITICAL");
           if (isIctRequest) playIctRequestSound(isCriticalIct);
           else playNotificationSound();
-          const show = isCriticalIct ? toast.error : (isDeadline || isIctRequest ? toast.warning : toast);
+          const show = isCriticalIct
+            ? toast.error
+            : isDeadline || isIctRequest
+              ? toast.warning
+              : toast;
           show(n.title, {
             description: n.body ?? undefined,
             duration: isCriticalIct ? 18000 : isDeadline || isIctRequest ? 14000 : 6000,
@@ -44,16 +61,23 @@ export function useNotificationSound() {
               ? { label: "View", onClick: () => router.history.push(n.link as string) }
               : undefined,
           });
-        })
+        },
+      )
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => {
+      supabase.removeChannel(ch);
+    };
   }, [user?.id]);
 
   // Once per session: unread deadline reminders that arrived while offline.
   useEffect(() => {
     if (!user) return;
     const key = `deadline-summary-${user.id}`;
-    try { if (sessionStorage.getItem(key)) return; } catch { /* storage blocked - just show it */ }
+    try {
+      if (sessionStorage.getItem(key)) return;
+    } catch {
+      /* storage blocked - just show it */
+    }
     (async () => {
       const { count } = await supabase
         .from("notifications")
@@ -61,13 +85,17 @@ export function useNotificationSound() {
         .eq("user_id", user.id)
         .eq("type", "deadline_reminder")
         .is("read_at", null);
-      try { sessionStorage.setItem(key, "1"); } catch { /* ignore */ }
+      try {
+        sessionStorage.setItem(key, "1");
+      } catch {
+        /* ignore */
+      }
       if (count && count > 0) {
         playNotificationSound();
-        toast.warning(
-          `${count} deadline${count > 1 ? "s" : ""} due within 3 days`,
-          { description: "Open the bell to see what needs attention.", duration: 12000 },
-        );
+        toast.warning(`${count} deadline${count > 1 ? "s" : ""} due within 3 days`, {
+          description: "Open the bell to see what needs attention.",
+          duration: 12000,
+        });
       }
     })();
   }, [user?.id]);

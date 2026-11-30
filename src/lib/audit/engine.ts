@@ -28,7 +28,7 @@ export function validateProcedureResult(
     });
   }
 
-  if (procedure.completionRules.requireEvidence && !(result.evidenceIds?.length)) {
+  if (procedure.completionRules.requireEvidence && !result.evidenceIds?.length) {
     issues.push({
       code: "evidence_required",
       message: `Link supporting evidence before completing “${procedure.title}”.`,
@@ -37,7 +37,11 @@ export function validateProcedureResult(
     });
   }
 
-  if (procedure.completionRules.requireReviewerWhenRequired && procedure.required && !result.reviewerId) {
+  if (
+    procedure.completionRules.requireReviewerWhenRequired &&
+    procedure.required &&
+    !result.reviewerId
+  ) {
     issues.push({
       code: "reviewer_required",
       message: `Assign a reviewer before completing required procedure “${procedure.title}”.`,
@@ -73,7 +77,10 @@ export function getEngagementReadiness(
 ): { ready: boolean; incompleteRequiredProcedureIds: string[] } {
   const incompleteRequiredProcedureIds = getApplicableProcedures(pack)
     .filter((procedure) => procedure.required)
-    .filter((procedure) => statuses[procedure.id] !== "completed" && statuses[procedure.id] !== "not_applicable")
+    .filter(
+      (procedure) =>
+        statuses[procedure.id] !== "completed" && statuses[procedure.id] !== "not_applicable",
+    )
     .map((procedure) => procedure.id);
 
   return {

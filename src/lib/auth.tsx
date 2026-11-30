@@ -15,9 +15,18 @@ import {
 } from "@/lib/permissions";
 
 export type AppRole =
-  | "director" | "admin" | "audit_manager" | "tax_consultant"
-  | "advisory_officer" | "accountant" | "accounts_assistant" | "intern"
-  | "marketing" | "tax_assistant" | "audit_assistant" | "internal_admin"
+  | "director"
+  | "admin"
+  | "audit_manager"
+  | "tax_consultant"
+  | "advisory_officer"
+  | "accountant"
+  | "accounts_assistant"
+  | "intern"
+  | "marketing"
+  | "tax_assistant"
+  | "audit_assistant"
+  | "internal_admin"
   | "ict_officer";
 
 interface AuthState {
@@ -55,10 +64,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // "signed out". If a saved session still exists locally, keep using it;
     // it refreshes by itself as soon as the connection is back.
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      const eff = s ?? (event === "INITIAL_SESSION" ? (readStoredSession() as Session | null) : null);
+      const eff =
+        s ?? (event === "INITIAL_SESSION" ? (readStoredSession() as Session | null) : null);
       setSession(eff);
       if (eff?.user) loadRoles(eff.user.id);
-      else { setRoles([]); setRolesFor(null); }
+      else {
+        setRoles([]);
+        setRolesFor(null);
+      }
     });
     supabase.auth.getSession().then(({ data }) => {
       const eff = data.session ?? (readStoredSession() as Session | null);
@@ -87,7 +100,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading: loading || !rolesReady,
     isAdmin: roles.includes("director") || roles.includes("admin"),
     isLeaveApprover: _isLeaveApprover(roles),
-    signOut: async () => { await supabase.auth.signOut(); await clearOfflineData(); },
+    signOut: async () => {
+      await supabase.auth.signOut();
+      await clearOfflineData();
+    },
     access: (moduleKey) => _getModuleAccess(roles, moduleKey),
     canView: (moduleKey) => _canView(roles, moduleKey),
     isAssignedOnly: (moduleKey) => _isAssignedOnly(roles, moduleKey),

@@ -19,17 +19,26 @@ export function useChatDelivery() {
     const run = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        void supabase.rpc("chat_mark_delivered" as any).then(() => {}, () => {});
+        void supabase.rpc("chat_mark_delivered" as any).then(
+          () => {},
+          () => {},
+        );
       }, 400);
     };
-    const onVisible = () => { if (document.visibilityState === "visible") run(); };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") run();
+    };
 
     run();
     const ch = supabase
       .channel("chat-delivery-" + user.id)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, (payload) => {
-        if ((payload.new as any)?.sender_id !== user.id) run();
-      })
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "chat_messages" },
+        (payload) => {
+          if ((payload.new as any)?.sender_id !== user.id) run();
+        },
+      )
       .subscribe();
     window.addEventListener("online", run);
     document.addEventListener("visibilitychange", onVisible);

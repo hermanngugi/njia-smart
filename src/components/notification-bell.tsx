@@ -17,14 +17,17 @@ export function NotificationBell() {
   async function load() {
     if (!user) return;
     const { data } = await supabase
-      .from("notifications").select("*")
+      .from("notifications")
+      .select("*")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(20);
     setItems(data ?? []);
   }
 
-  useEffect(() => { load(); }, [user?.id]);
+  useEffect(() => {
+    load();
+  }, [user?.id]);
 
   // Live: new reminders arrive instantly, and read/unread stays in sync
   // across tabs and devices (INSERT + UPDATE + DELETE, own rows only).
@@ -42,12 +45,15 @@ export function NotificationBell() {
     return () => document.removeEventListener("mousedown", onClick);
   }, [open]);
 
-  const unread = items.filter(i => !i.read_at).length;
+  const unread = items.filter((i) => !i.read_at).length;
 
   async function markAll() {
     if (!user) return;
-    const { error } = await supabase.from("notifications").update({ read_at: new Date().toISOString() })
-      .eq("user_id", user.id).is("read_at", null);
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("user_id", user.id)
+      .is("read_at", null);
     if (error) {
       toast.error("Could not mark notifications as read");
       return;
@@ -69,8 +75,11 @@ export function NotificationBell() {
   }
   async function markOne(id: string) {
     if (!user) return;
-    await supabase.from("notifications").update({ read_at: new Date().toISOString() })
-      .eq("id", id).eq("user_id", user.id);
+    await supabase
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", user.id);
     await load();
   }
 
@@ -84,7 +93,7 @@ export function NotificationBell() {
 
   return (
     <div className="relative" ref={ref}>
-      <button onClick={()=>setOpen(o=>!o)} className="relative p-2 rounded-md hover:bg-muted">
+      <button onClick={() => setOpen((o) => !o)} className="relative p-2 rounded-md hover:bg-muted">
         <Bell className="h-5 w-5" />
         {unread > 0 && (
           <span className="absolute top-1 right-1 bg-accent text-accent-foreground text-[10px] rounded-full h-4 min-w-4 px-1 flex items-center justify-center">
@@ -97,35 +106,71 @@ export function NotificationBell() {
           <div className="flex items-center justify-between p-3 border-b">
             <div className="font-semibold text-sm">Notifications</div>
             <div className="flex items-center gap-3">
-              {unread > 0 && <button onClick={() => void markAll()} className="text-xs text-primary hover:underline">Mark all read</button>}
-              {items.length > 0 && <button onClick={() => void clearAll()} className="flex items-center gap-1 text-xs text-destructive hover:underline" title="Clear all notifications"><Trash2 className="h-3 w-3" />Clear</button>}
+              {unread > 0 && (
+                <button
+                  onClick={() => void markAll()}
+                  className="text-xs text-primary hover:underline"
+                >
+                  Mark all read
+                </button>
+              )}
+              {items.length > 0 && (
+                <button
+                  onClick={() => void clearAll()}
+                  className="flex items-center gap-1 text-xs text-destructive hover:underline"
+                  title="Clear all notifications"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear
+                </button>
+              )}
             </div>
           </div>
           {items.length === 0 ? (
             <div className="p-6 text-center text-sm text-muted-foreground">No notifications</div>
-          ) : items.map(n => (
-            <div
-              key={n.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => void openNotification(n)}
-              onKeyDown={e => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  void openNotification(n);
-                }
-              }}
-              title={n.link ? "Open notification" : "This notification has no destination"}
-              className={`p-3 border-b last:border-0 text-sm ${!n.read_at ? "bg-accent/5" : ""} ${n.link ? "cursor-pointer hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : "cursor-default"}`}
-            >
-              <div className="flex justify-between gap-2">
-                <div className={`font-medium ${n.type === "deadline_reminder" ? "text-destructive" : ""}`}>{n.title}</div>
-                {!n.read_at && <button onClick={e => { e.stopPropagation(); void markOne(n.id); }} title="Mark read" aria-label="Mark notification read"><Check className="h-3 w-3 text-muted-foreground hover:text-primary" /></button>}
+          ) : (
+            items.map((n) => (
+              <div
+                key={n.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => void openNotification(n)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    void openNotification(n);
+                  }
+                }}
+                title={n.link ? "Open notification" : "This notification has no destination"}
+                className={`p-3 border-b last:border-0 text-sm ${!n.read_at ? "bg-accent/5" : ""} ${n.link ? "cursor-pointer hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : "cursor-default"}`}
+              >
+                <div className="flex justify-between gap-2">
+                  <div
+                    className={`font-medium ${n.type === "deadline_reminder" ? "text-destructive" : ""}`}
+                  >
+                    {n.title}
+                  </div>
+                  {!n.read_at && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void markOne(n.id);
+                      }}
+                      title="Mark read"
+                      aria-label="Mark notification read"
+                    >
+                      <Check className="h-3 w-3 text-muted-foreground hover:text-primary" />
+                    </button>
+                  )}
+                </div>
+                {n.body && <div className="text-xs text-muted-foreground mt-0.5">{n.body}</div>}
+                <div className="text-[10px] text-muted-foreground mt-1">
+                  {formatDate(n.created_at)}
+                  {n.link ? " · Click to open" : ""}
+                </div>
               </div>
-              {n.body && <div className="text-xs text-muted-foreground mt-0.5">{n.body}</div>}
-              <div className="text-[10px] text-muted-foreground mt-1">{formatDate(n.created_at)}{n.link ? " · Click to open" : ""}</div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       )}
     </div>

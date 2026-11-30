@@ -1,4 +1,3 @@
-
 # Plan: Interactive Tax, Audit/Advisory, Calendar & Dashboard
 
 ## 1. Tax Section — clickable tiles with full detail
@@ -35,6 +34,7 @@
 ## 4. Dashboard — every card clickable
 
 Wrap each metric/widget on `/dashboard` in `<Link>` to its filtered destination:
+
 - Pending Tax Returns → `/tax?status=pending`
 - Upcoming Deadlines → `/calendar`
 - Active Audits → `/audit?status=in_progress`
@@ -47,6 +47,7 @@ Add `search`-param filter support on Tax/Audit/Tasks index pages so the deep lin
 ## Technical changes
 
 **Migrations**
+
 - `ALTER TABLE engagements ADD COLUMN workflow_stage TEXT NOT NULL DEFAULT 'planning'`
 - `ALTER TABLE advisory_projects ADD COLUMN workflow_stage TEXT NOT NULL DEFAULT 'planning'`
 - `ALTER TABLE tax_returns ADD COLUMN payment_amount NUMERIC, ADD COLUMN payment_status TEXT`
@@ -54,6 +55,7 @@ Add `search`-param filter support on Tax/Audit/Tasks index pages so the deep lin
 - New `calendar_events` table (RLS: staff read, admin manage)
 
 **New files**
+
 - `src/routes/_authed/tax.$type.tsx`
 - `src/routes/_authed/advisory.$id.tsx`
 - `src/components/event-dialog.tsx`
@@ -61,6 +63,7 @@ Add `search`-param filter support on Tax/Audit/Tasks index pages so the deep lin
 - `src/components/comment-thread.tsx` (generalized)
 
 **Edited files**
+
 - `src/routes/_authed/tax.tsx` — clickable tiles + filter search-params
 - `src/routes/_authed/audit.$id.tsx` — stepper + subtasks + edit
 - `src/routes/_authed/audit.tsx` — search-param filters
@@ -70,6 +73,7 @@ Add `search`-param filter support on Tax/Audit/Tasks index pages so the deep lin
 - `src/routes/_authed/dashboard.tsx` — wrap widgets in Links, remove anniversaries
 
 ## Suggested build order
+
 1. Migrations
 2. Calendar interactivity + anniversaries removal
 3. Tax tile detail + filters + edit

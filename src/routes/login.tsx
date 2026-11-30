@@ -14,7 +14,15 @@ import {
 } from "@/components/ui/dialog";
 
 /** Password box with a show/hide eye. */
-function PasswordInput({ value, onChange, autoComplete }: { value: string; onChange: (v: string) => void; autoComplete?: string }) {
+function PasswordInput({
+  value,
+  onChange,
+  autoComplete,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  autoComplete?: string;
+}) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative mt-1">
@@ -41,9 +49,13 @@ function PasswordInput({ value, onChange, autoComplete }: { value: string; onCha
 }
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (s: Record<string, unknown>) => optionalSearch({
-    next: typeof s.next === "string" && s.next.startsWith("/") && !s.next.startsWith("//") ? s.next : undefined,
-  }),
+  validateSearch: (s: Record<string, unknown>) =>
+    optionalSearch({
+      next:
+        typeof s.next === "string" && s.next.startsWith("/") && !s.next.startsWith("//")
+          ? s.next
+          : undefined,
+    }),
   component: LoginPage,
 });
 
@@ -165,7 +177,11 @@ function LoginPage() {
       <div className="hidden lg:flex flex-col justify-between w-1/2 bg-sidebar text-sidebar-foreground p-12">
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 rounded-lg bg-white flex items-center justify-center overflow-hidden">
-            <img src="/logo.png" alt="G.K Nahashon & Company logo" className="h-full w-full object-contain" />
+            <img
+              src="/logo.png"
+              alt="G.K Nahashon & Company logo"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div>
             <div className="font-bold">G.K Nahashon</div>
@@ -173,9 +189,7 @@ function LoginPage() {
           </div>
         </div>
         <div>
-          <h2 className="text-3xl font-bold leading-tight">
-            Reliable. Credible. Consultants
-          </h2>
+          <h2 className="text-3xl font-bold leading-tight">Reliable. Credible. Consultants</h2>
           <p className="mt-4 text-sidebar-foreground/70">
             Centralize clients, deadlines, audits, tax filings, documents and team communication —
             built for Kenyan firms.
@@ -187,26 +201,35 @@ function LoginPage() {
       <div className="flex-1 flex items-center justify-center p-6">
         <div className="w-full max-w-sm">
           <div className="lg:hidden mb-8 text-center">
-            <img src="/logo.png" alt="G.K Nahashon & Company logo" className="h-20 w-20 mx-auto mb-3 object-contain" />
+            <img
+              src="/logo.png"
+              alt="G.K Nahashon & Company logo"
+              className="h-20 w-20 mx-auto mb-3 object-contain"
+            />
             <div className="font-bold text-lg">G.K Nahashon & Company</div>
             <div className="text-xs text-muted-foreground">Office Management Platform</div>
           </div>
           <h1 className="text-2xl font-bold">Sign in</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Access your firm's workspace.
-          </p>
+          <p className="text-sm text-muted-foreground mt-1">Access your firm's workspace.</p>
 
           <form onSubmit={submit} className="mt-6 space-y-4">
             <div>
               <label className="text-sm font-medium">Email</label>
               <input
-                required type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                required
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className="mt-1 w-full h-10 px-3 rounded-md border bg-background text-sm"
               />
             </div>
             <div>
               <label className="text-sm font-medium">Password</label>
-              <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
+              <PasswordInput
+                value={password}
+                onChange={setPassword}
+                autoComplete="current-password"
+              />
               <div className="mt-2 text-right">
                 <button
                   type="button"
@@ -218,7 +241,8 @@ function LoginPage() {
               </div>
             </div>
             <button
-              disabled={busy} type="submit"
+              disabled={busy}
+              type="submit"
               className="w-full h-10 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-60"
             >
               {busy ? "Please wait…" : "Sign in"}
@@ -238,8 +262,7 @@ function LoginPage() {
             <DialogDescription>
               {resetStep === "email" &&
                 "Enter your registered office email. We'll send a one-time code (valid ~15 minutes)."}
-              {resetStep === "code" &&
-                `Enter the code sent to ${resetEmail}.`}
+              {resetStep === "code" && `Enter the code sent to ${resetEmail}.`}
               {resetStep === "password" && "Choose a new password for your account."}
             </DialogDescription>
           </DialogHeader>
@@ -301,11 +324,19 @@ function LoginPage() {
             <form onSubmit={updatePassword} className="space-y-4">
               <div>
                 <label className="text-sm font-medium">New password</label>
-                <PasswordInput value={newPassword} onChange={setNewPassword} autoComplete="new-password" />
+                <PasswordInput
+                  value={newPassword}
+                  onChange={setNewPassword}
+                  autoComplete="new-password"
+                />
               </div>
               <div>
                 <label className="text-sm font-medium">Confirm new password</label>
-                <PasswordInput value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" />
+                <PasswordInput
+                  value={confirmPassword}
+                  onChange={setConfirmPassword}
+                  autoComplete="new-password"
+                />
               </div>
               <button
                 type="submit"

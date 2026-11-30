@@ -7,12 +7,19 @@ import { formatDateTime } from "@/lib/format";
  * set_record_audit() trigger (see 20260929080000_record_audit_trail.sql).
  */
 export function LastUpdated({
-  at, byName, className = "",
-}: { at?: string | null; byName?: string | null; className?: string }) {
+  at,
+  byName,
+  className = "",
+}: {
+  at?: string | null;
+  byName?: string | null;
+  className?: string;
+}) {
   if (!at) return null;
   return (
     <span className={`text-xs text-muted-foreground ${className}`}>
-      Last updated {formatDateTime(at)}{byName ? ` by ${byName}` : ""}
+      Last updated {formatDateTime(at)}
+      {byName ? ` by ${byName}` : ""}
     </span>
   );
 }

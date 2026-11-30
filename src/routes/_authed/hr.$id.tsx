@@ -16,7 +16,10 @@ const DOC_TYPES = ["contract", "id", "tax_form", "certificate", "other"];
 const GENDERS = ["male", "female"];
 
 function money(n: number, currency = "KES") {
-  return `${currency} ` + Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (
+    `${currency} ` +
+    Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  );
 }
 
 function EmployeeHrPage() {
@@ -51,9 +54,21 @@ function EmployeeHrPage() {
       supabase.from("user_roles").select("role").eq("user_id", id),
       supabase.from("hr_employment").select("*").eq("employee_id", id).maybeSingle(),
       supabase.from("profiles").select("id, full_name").order("full_name"),
-      supabase.from("hr_documents").select("*").eq("employee_id", id).order("created_at", { ascending: false }),
-      supabase.from("leave_requests").select("*, leave_types(name)").eq("employee_id", id).order("created_at", { ascending: false }),
-      supabase.from("payslips").select("*").eq("employee_id", id).order("period", { ascending: false }),
+      supabase
+        .from("hr_documents")
+        .select("*")
+        .eq("employee_id", id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("leave_requests")
+        .select("*, leave_types(name)")
+        .eq("employee_id", id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("payslips")
+        .select("*")
+        .eq("employee_id", id)
+        .order("period", { ascending: false }),
       supabase.from("leave_balances").select("*").eq("employee_id", id),
     ]);
     setProfile(p.data);
@@ -65,21 +80,39 @@ function EmployeeHrPage() {
     setPayslips(ps.data ?? []);
     setBalances(bal.data ?? []);
   }
-  useEffect(() => { load(); }, [id]);
+  useEffect(() => {
+    load();
+  }, [id]);
 
   // Admin only: restore this year's used days to the full entitlement (one leave
   // type, or all). History is kept; a reason is required and shown to the employee.
   async function resetLeave(leaveTypeId?: string, typeName?: string) {
     const name = profile?.full_name || "this employee";
     const scope = leaveTypeId ? `${typeName ?? "these"} days` : "all leave days";
-    const reason = window.prompt(`Reset ${scope} used by ${name} this year back to the full entitlement?\n\nEnter a reason (kept on record and shown to the employee):`);
+    const reason = window.prompt(
+      `Reset ${scope} used by ${name} this year back to the full entitlement?\n\nEnter a reason (kept on record and shown to the employee):`,
+    );
     if (reason === null) return;
-    if (!reason.trim()) { toast.error("A reason is required to reset leave days"); return; }
+    if (!reason.trim()) {
+      toast.error("A reason is required to reset leave days");
+      return;
+    }
     setBusy(true);
-    const { data, error } = await (supabase as any).rpc("reset_leave_balance", { _employee_id: id, _leave_type_id: leaveTypeId ?? null, _reason: reason.trim() });
+    const { data, error } = await (supabase as any).rpc("reset_leave_balance", {
+      _employee_id: id,
+      _leave_type_id: leaveTypeId ?? null,
+      _reason: reason.trim(),
+    });
     setBusy(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success(Number(data) > 0 ? `Leave days reset for ${name}` : "Nothing to reset — no used days this year");
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(
+      Number(data) > 0
+        ? `Leave days reset for ${name}`
+        : "Nothing to reset — no used days this year",
+    );
     await load();
   }
 
@@ -106,7 +139,10 @@ function EmployeeHrPage() {
     });
     setBusy(false);
     if (error) toast.error(error.message);
-    else { toast.success("Employment record saved"); load(); }
+    else {
+      toast.success("Employment record saved");
+      load();
+    }
   }
 
   async function saveMyInfo(e: React.FormEvent) {
@@ -123,21 +159,39 @@ function EmployeeHrPage() {
     });
     setBusy(false);
     if (error) toast.error(error.message);
-    else { toast.success("Details saved"); load(); }
+    else {
+      toast.success("Details saved");
+      load();
+    }
   }
 
   async function uploadDoc(file: File) {
     setBusy(true);
     const path = `${id}/${Date.now()}-${file.name}`;
     const up = await supabase.storage.from("hr-documents").upload(path, file);
-    if (up.error) { setBusy(false); toast.error(up.error.message); return; }
-    const { data: { user: caller } } = await supabase.auth.getUser();
+    if (up.error) {
+      setBusy(false);
+      toast.error(up.error.message);
+      return;
+    }
+    const {
+      data: { user: caller },
+    } = await supabase.auth.getUser();
     const { error } = await supabase.from("hr_documents").insert({
-      employee_id: id, doc_type: docType, title: docTitle || file.name, file_path: path, uploaded_by: caller?.id,
+      employee_id: id,
+      doc_type: docType,
+      title: docTitle || file.name,
+      file_path: path,
+      uploaded_by: caller?.id,
     });
     setBusy(false);
     if (error) toast.error(error.message);
-    else { toast.success("Document uploaded"); setDocTitle(""); setDocType("other"); load(); }
+    else {
+      toast.success("Document uploaded");
+      setDocTitle("");
+      setDocType("other");
+      load();
+    }
   }
 
   async function downloadDoc(path: string) {
@@ -148,30 +202,46 @@ function EmployeeHrPage() {
     if (!confirm("Delete this document?")) return;
     await supabase.storage.from("hr-documents").remove([path]);
     const { error } = await supabase.from("hr_documents").delete().eq("id", docId);
-    if (error) toast.error(error.message); else { toast.success("Deleted"); load(); }
+    if (error) toast.error(error.message);
+    else {
+      toast.success("Deleted");
+      load();
+    }
   }
 
   async function publishPayslip(e: React.FormEvent) {
     e.preventDefault();
-    if (!payslipForm.period) { toast.error("Pick the pay period"); return; }
+    if (!payslipForm.period) {
+      toast.error("Pick the pay period");
+      return;
+    }
     setBusy(true);
     let file_path: string | null = null;
     const file = payslipFileRef.current?.files?.[0];
     if (file) {
       const path = `${id}/${payslipForm.period}-${Date.now()}-${file.name}`;
       const up = await supabase.storage.from("payslips").upload(path, file);
-      if (up.error) { setBusy(false); toast.error(up.error.message); return; }
+      if (up.error) {
+        setBusy(false);
+        toast.error(up.error.message);
+        return;
+      }
       file_path = path;
     }
-    const { data: { user: caller } } = await supabase.auth.getUser();
-    const { error } = await supabase.from("payslips").upsert({
-      employee_id: id,
-      period: payslipForm.period + "-01",
-      gross_pay: payslipForm.gross_pay || null,
-      net_pay: payslipForm.net_pay || null,
-      file_path,
-      uploaded_by: caller?.id,
-    }, { onConflict: "employee_id,period" });
+    const {
+      data: { user: caller },
+    } = await supabase.auth.getUser();
+    const { error } = await supabase.from("payslips").upsert(
+      {
+        employee_id: id,
+        period: payslipForm.period + "-01",
+        gross_pay: payslipForm.gross_pay || null,
+        net_pay: payslipForm.net_pay || null,
+        file_path,
+        uploaded_by: caller?.id,
+      },
+      { onConflict: "employee_id,period" },
+    );
     setBusy(false);
     if (error) toast.error(error.message);
     else {
@@ -193,77 +263,217 @@ function EmployeeHrPage() {
 
   return (
     <div className="space-y-4 max-w-3xl">
-      <Link to="/hr" className="text-sm text-muted-foreground inline-flex items-center gap-1 hover:text-foreground">
+      <Link
+        to="/hr"
+        className="text-sm text-muted-foreground inline-flex items-center gap-1 hover:text-foreground"
+      >
         <ArrowLeft className="h-4 w-4" /> Back to HR & Employees
       </Link>
 
       <div className="bg-card border rounded-lg p-5">
         <h1 className="text-xl font-bold">{profile.full_name || "Unnamed"}</h1>
-        <div className="text-sm text-muted-foreground">{profile.job_title || "—"} · {profile.department || "No department"}</div>
+        <div className="text-sm text-muted-foreground">
+          {profile.job_title || "—"} · {profile.department || "No department"}
+        </div>
         <div className="mt-1 flex flex-wrap gap-1">
-          {roles.map(r => <span key={r} className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary">{ROLE_LABELS[r as AppRole] || r}</span>)}
+          {roles.map((r) => (
+            <span key={r} className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+              {ROLE_LABELS[r as AppRole] || r}
+            </span>
+          ))}
         </div>
       </div>
 
       {(canEditEmployment || isSelf) && (
-        <form onSubmit={canEditEmployment ? saveEmployment : saveMyInfo} className="bg-card border rounded-lg p-5 space-y-3">
+        <form
+          onSubmit={canEditEmployment ? saveEmployment : saveMyInfo}
+          className="bg-card border rounded-lg p-5 space-y-3"
+        >
           <h2 className="font-semibold">Personal & employment details</h2>
           <h3 className="text-sm font-semibold text-muted-foreground pt-1">Job</h3>
           <div className="grid sm:grid-cols-2 gap-3">
-            <Field label="Employee no."><input disabled={!canEditEmployment} value={emp.employee_no || ""} onChange={e => setEmp({ ...emp, employee_no: e.target.value })} className={input(canEditEmployment)} /></Field>
+            <Field label="Employee no.">
+              <input
+                disabled={!canEditEmployment}
+                value={emp.employee_no || ""}
+                onChange={(e) => setEmp({ ...emp, employee_no: e.target.value })}
+                className={input(canEditEmployment)}
+              />
+            </Field>
             <Field label="Manager">
-              <select disabled={!canEditEmployment} value={emp.manager_id || ""} onChange={e => setEmp({ ...emp, manager_id: e.target.value })} className={input(canEditEmployment)}>
+              <select
+                disabled={!canEditEmployment}
+                value={emp.manager_id || ""}
+                onChange={(e) => setEmp({ ...emp, manager_id: e.target.value })}
+                className={input(canEditEmployment)}
+              >
                 <option value="">None</option>
-                {managers.map(m => <option key={m.id} value={m.id}>{m.full_name}</option>)}
+                {managers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.full_name}
+                  </option>
+                ))}
               </select>
             </Field>
             <Field label="Employment type">
-              <select disabled={!canEditEmployment} value={emp.employment_type || "full_time"} onChange={e => setEmp({ ...emp, employment_type: e.target.value })} className={input(canEditEmployment)}>
-                {EMPLOYMENT_TYPES.map(t => <option key={t} value={t}>{t.replace("_", " ")}</option>)}
+              <select
+                disabled={!canEditEmployment}
+                value={emp.employment_type || "full_time"}
+                onChange={(e) => setEmp({ ...emp, employment_type: e.target.value })}
+                className={input(canEditEmployment)}
+              >
+                {EMPLOYMENT_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t.replace("_", " ")}
+                  </option>
+                ))}
               </select>
             </Field>
             <Field label="Employment status">
-              <select disabled={!canEditEmployment} value={emp.employment_status || "active"} onChange={e => setEmp({ ...emp, employment_status: e.target.value })} className={input(canEditEmployment)}>
-                {EMPLOYMENT_STATUSES.map(s => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
+              <select
+                disabled={!canEditEmployment}
+                value={emp.employment_status || "active"}
+                onChange={(e) => setEmp({ ...emp, employment_status: e.target.value })}
+                className={input(canEditEmployment)}
+              >
+                {EMPLOYMENT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s.replace("_", " ")}
+                  </option>
+                ))}
               </select>
             </Field>
-            <Field label="Date hired"><input disabled={!canEditEmployment} type="date" value={emp.date_hired || ""} onChange={e => setEmp({ ...emp, date_hired: e.target.value })} className={input(canEditEmployment)} /></Field>
+            <Field label="Date hired">
+              <input
+                disabled={!canEditEmployment}
+                type="date"
+                value={emp.date_hired || ""}
+                onChange={(e) => setEmp({ ...emp, date_hired: e.target.value })}
+                className={input(canEditEmployment)}
+              />
+            </Field>
           </div>
           <h3 className="text-sm font-semibold text-muted-foreground pt-1">Pay and bank</h3>
           <div className="grid sm:grid-cols-2 gap-3">
             {canEditEmployment && (
-                <Field label="Gross salary"><input type="number" step="0.01" value={emp.gross_salary ?? ""} onChange={e => setEmp({ ...emp, gross_salary: e.target.value })} className={input(true)} /></Field>
+              <Field label="Gross salary">
+                <input
+                  type="number"
+                  step="0.01"
+                  value={emp.gross_salary ?? ""}
+                  onChange={(e) => setEmp({ ...emp, gross_salary: e.target.value })}
+                  className={input(true)}
+                />
+              </Field>
             )}
             {canEditEmployment && (
-                <Field label="Currency"><input value={emp.salary_currency || "KES"} onChange={e => setEmp({ ...emp, salary_currency: e.target.value })} className={input(true)} /></Field>
+              <Field label="Currency">
+                <input
+                  value={emp.salary_currency || "KES"}
+                  onChange={(e) => setEmp({ ...emp, salary_currency: e.target.value })}
+                  className={input(true)}
+                />
+              </Field>
             )}
-            <Field label="Bank name"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.bank_name || ""} onChange={e => setEmp({ ...emp, bank_name: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
-            <Field label="Bank account"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.bank_account || ""} onChange={e => setEmp({ ...emp, bank_account: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
-            <Field label="KRA PIN"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.kra_pin || ""} onChange={e => setEmp({ ...emp, kra_pin: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
+            <Field label="Bank name">
+              <input
+                disabled={!canEditEmployment && !canEditOwnInfo}
+                value={emp.bank_name || ""}
+                onChange={(e) => setEmp({ ...emp, bank_name: e.target.value })}
+                className={input(canEditEmployment || canEditOwnInfo)}
+              />
+            </Field>
+            <Field label="Bank account">
+              <input
+                disabled={!canEditEmployment && !canEditOwnInfo}
+                value={emp.bank_account || ""}
+                onChange={(e) => setEmp({ ...emp, bank_account: e.target.value })}
+                className={input(canEditEmployment || canEditOwnInfo)}
+              />
+            </Field>
+            <Field label="KRA PIN">
+              <input
+                disabled={!canEditEmployment && !canEditOwnInfo}
+                value={emp.kra_pin || ""}
+                onChange={(e) => setEmp({ ...emp, kra_pin: e.target.value })}
+                className={input(canEditEmployment || canEditOwnInfo)}
+              />
+            </Field>
           </div>
           <h3 className="text-sm font-semibold text-muted-foreground pt-1">Personal</h3>
           <div className="grid sm:grid-cols-2 gap-3">
-            <Field label="Date of birth"><input disabled={!canEditEmployment && !canEditOwnInfo} type="date" value={emp.date_of_birth || ""} onChange={e => setEmp({ ...emp, date_of_birth: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
+            <Field label="Date of birth">
+              <input
+                disabled={!canEditEmployment && !canEditOwnInfo}
+                type="date"
+                value={emp.date_of_birth || ""}
+                onChange={(e) => setEmp({ ...emp, date_of_birth: e.target.value })}
+                className={input(canEditEmployment || canEditOwnInfo)}
+              />
+            </Field>
             <Field label="Gender">
-              <select disabled={!canEditEmployment} value={emp.gender || ""} onChange={e => setEmp({ ...emp, gender: e.target.value })} className={input(canEditEmployment)}>
+              <select
+                disabled={!canEditEmployment}
+                value={emp.gender || ""}
+                onChange={(e) => setEmp({ ...emp, gender: e.target.value })}
+                className={input(canEditEmployment)}
+              >
                 <option value="">Not set</option>
-                {GENDERS.map(g => <option key={g} value={g} className="capitalize">{g === "male" ? "Male" : "Female"}</option>)}
+                {GENDERS.map((g) => (
+                  <option key={g} value={g} className="capitalize">
+                    {g === "male" ? "Male" : "Female"}
+                  </option>
+                ))}
               </select>
               <p className="mt-1 text-xs text-muted-foreground">
-                {emp.gender === "female" ? "Eligible for Maternity Leave."
-                  : emp.gender === "male" ? "Eligible for Paternity Leave."
-                  : "Set gender to determine maternity/paternity leave eligibility."}
+                {emp.gender === "female"
+                  ? "Eligible for Maternity Leave."
+                  : emp.gender === "male"
+                    ? "Eligible for Paternity Leave."
+                    : "Set gender to determine maternity/paternity leave eligibility."}
               </p>
             </Field>
-            <Field label="National ID"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.national_id || ""} onChange={e => setEmp({ ...emp, national_id: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
-            <Field label="Next of kin"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.next_of_kin_name || ""} onChange={e => setEmp({ ...emp, next_of_kin_name: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
-            <Field label="Next of kin phone"><input disabled={!canEditEmployment && !canEditOwnInfo} value={emp.next_of_kin_phone || ""} onChange={e => setEmp({ ...emp, next_of_kin_phone: e.target.value })} className={input(canEditEmployment || canEditOwnInfo)} /></Field>
+            <Field label="National ID">
+              <input
+                disabled={!canEditEmployment && !canEditOwnInfo}
+                value={emp.national_id || ""}
+                onChange={(e) => setEmp({ ...emp, national_id: e.target.value })}
+                className={input(canEditEmployment || canEditOwnInfo)}
+              />
+            </Field>
+            <Field label="Next of kin">
+              <input
+                disabled={!canEditEmployment && !canEditOwnInfo}
+                value={emp.next_of_kin_name || ""}
+                onChange={(e) => setEmp({ ...emp, next_of_kin_name: e.target.value })}
+                className={input(canEditEmployment || canEditOwnInfo)}
+              />
+            </Field>
+            <Field label="Next of kin phone">
+              <input
+                disabled={!canEditEmployment && !canEditOwnInfo}
+                value={emp.next_of_kin_phone || ""}
+                onChange={(e) => setEmp({ ...emp, next_of_kin_phone: e.target.value })}
+                className={input(canEditEmployment || canEditOwnInfo)}
+              />
+            </Field>
           </div>
           {(canEditEmployment || canEditOwnInfo) && (
-            <button disabled={busy} className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium">{busy ? "Saving…" : "Save"}</button>
+            <button
+              disabled={busy}
+              className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium"
+            >
+              {busy ? "Saving…" : "Save"}
+            </button>
           )}
-          {!canEditEmployment && !canEditOwnInfo && <p className="text-xs text-muted-foreground">View only.</p>}
-          {canEditOwnInfo && <p className="text-xs text-muted-foreground">You can update your own personal details. Salary and job details are managed by HR.</p>}
+          {!canEditEmployment && !canEditOwnInfo && (
+            <p className="text-xs text-muted-foreground">View only.</p>
+          )}
+          {canEditOwnInfo && (
+            <p className="text-xs text-muted-foreground">
+              You can update your own personal details. Salary and job details are managed by HR.
+            </p>
+          )}
         </form>
       )}
 
@@ -273,24 +483,70 @@ function EmployeeHrPage() {
         </div>
         {(isSelf || isHrMgr) && (
           <div className="grid sm:grid-cols-3 gap-2">
-            <select value={docType} onChange={e => setDocType(e.target.value)} className="h-9 px-3 rounded-md border bg-background text-sm">
-              {DOC_TYPES.map(t => <option key={t} value={t}>{t.replace("_", " ")}</option>)}
+            <select
+              value={docType}
+              onChange={(e) => setDocType(e.target.value)}
+              className="h-9 px-3 rounded-md border bg-background text-sm"
+            >
+              {DOC_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t.replace("_", " ")}
+                </option>
+              ))}
             </select>
-            <input placeholder="Title (optional)" value={docTitle} onChange={e => setDocTitle(e.target.value)} className="h-9 px-3 rounded-md border bg-background text-sm" />
-            <label className={`h-9 inline-flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground text-sm cursor-pointer ${busy ? "opacity-60" : ""}`}>
+            <input
+              placeholder="Title (optional)"
+              value={docTitle}
+              onChange={(e) => setDocTitle(e.target.value)}
+              className="h-9 px-3 rounded-md border bg-background text-sm"
+            />
+            <label
+              className={`h-9 inline-flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground text-sm cursor-pointer ${busy ? "opacity-60" : ""}`}
+            >
               <Upload className="h-4 w-4" /> Upload
-              <input ref={fileRef} type="file" hidden disabled={busy} onChange={e => { const f = e.target.files?.[0]; if (f) uploadDoc(f); e.currentTarget.value = ""; }} />
+              <input
+                ref={fileRef}
+                type="file"
+                hidden
+                disabled={busy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) uploadDoc(f);
+                  e.currentTarget.value = "";
+                }}
+              />
             </label>
           </div>
         )}
         <div className="divide-y">
-          {docs.length === 0 && <div className="py-6 text-center text-muted-foreground text-sm">No documents yet.</div>}
-          {docs.map(d => (
+          {docs.length === 0 && (
+            <div className="py-6 text-center text-muted-foreground text-sm">No documents yet.</div>
+          )}
+          {docs.map((d) => (
             <div key={d.id} className="py-2 flex items-center justify-between gap-2">
-              <div className="min-w-0 flex items-center gap-2 text-sm"><FileText className="h-4 w-4 text-muted-foreground shrink-0" /><span className="truncate">{d.title}</span><span className="text-xs text-muted-foreground shrink-0">({d.doc_type.replace("_", " ")})</span></div>
+              <div className="min-w-0 flex items-center gap-2 text-sm">
+                <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="truncate">{d.title}</span>
+                <span className="text-xs text-muted-foreground shrink-0">
+                  ({d.doc_type.replace("_", " ")})
+                </span>
+              </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button onClick={() => downloadDoc(d.file_path)} className="text-primary text-xs inline-flex items-center gap-1"><Download className="h-3 w-3" />Download</button>
-                {(isAdmin || (isHrMgr && d.uploaded_by === user?.id)) && <button onClick={() => removeDoc(d.id, d.file_path)} className="text-destructive text-xs"><Trash2 className="h-3 w-3" /></button>}
+                <button
+                  onClick={() => downloadDoc(d.file_path)}
+                  className="text-primary text-xs inline-flex items-center gap-1"
+                >
+                  <Download className="h-3 w-3" />
+                  Download
+                </button>
+                {(isAdmin || (isHrMgr && d.uploaded_by === user?.id)) && (
+                  <button
+                    onClick={() => removeDoc(d.id, d.file_path)}
+                    className="text-destructive text-xs"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -301,25 +557,54 @@ function EmployeeHrPage() {
         <h2 className="font-semibold">{isAdmin ? "Leave" : "Leave history"}</h2>
         {isAdmin && balances.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            {balances.map(b => (
-              <span key={b.leave_type_id} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs">
+            {balances.map((b) => (
+              <span
+                key={b.leave_type_id}
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
+              >
                 {b.leave_type_name}: {Number(b.used_days)} of {Number(b.entitled_days)} used
                 {Number(b.used_days) > 0 && (
-                  <button type="button" disabled={busy} onClick={() => resetLeave(b.leave_type_id, b.leave_type_name)} title={`Reset ${b.leave_type_name}`} aria-label={`Reset ${b.leave_type_name}`}><RotateCcw className="h-3 w-3" /></button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => resetLeave(b.leave_type_id, b.leave_type_name)}
+                    title={`Reset ${b.leave_type_name}`}
+                    aria-label={`Reset ${b.leave_type_name}`}
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
                 )}
               </span>
             ))}
-            {balances.some(b => Number(b.used_days) > 0) && (
-              <button type="button" disabled={busy} onClick={() => resetLeave()} className="h-8 px-3 rounded-md border text-xs inline-flex items-center gap-1"><RotateCcw className="h-3.5 w-3.5" /> Reset all</button>
+            {balances.some((b) => Number(b.used_days) > 0) && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => resetLeave()}
+                className="h-8 px-3 rounded-md border text-xs inline-flex items-center gap-1"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Reset all
+              </button>
             )}
           </div>
         )}
         <div className="divide-y">
-          {leave.length === 0 && <div className="py-6 text-center text-muted-foreground text-sm">No leave requests.</div>}
-          {leave.map(r => (
+          {leave.length === 0 && (
+            <div className="py-6 text-center text-muted-foreground text-sm">No leave requests.</div>
+          )}
+          {leave.map((r) => (
             <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-sm">
-              <div>{r.leave_types?.name} · {formatDate(r.start_date)} – {formatDate(r.end_date)} ({r.days}d)</div>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-muted capitalize">{r.status === "pending" ? "Pending reliever" : r.status === "reliever_approved" ? "Awaiting director" : r.status}</span>
+              <div>
+                {r.leave_types?.name} · {formatDate(r.start_date)} – {formatDate(r.end_date)} (
+                {r.days}d)
+              </div>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-muted capitalize">
+                {r.status === "pending"
+                  ? "Pending reliever"
+                  : r.status === "reliever_approved"
+                    ? "Awaiting director"
+                    : r.status}
+              </span>
             </div>
           ))}
         </div>
@@ -329,33 +614,99 @@ function EmployeeHrPage() {
         <div className="flex justify-between items-center">
           <h2 className="font-semibold">Payslips</h2>
           {isHrMgr && (
-            <button onClick={() => setPayslipOpen(true)} className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs inline-flex items-center gap-1"><Plus className="h-3 w-3" />Publish payslip</button>
+            <button
+              onClick={() => setPayslipOpen(true)}
+              className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs inline-flex items-center gap-1"
+            >
+              <Plus className="h-3 w-3" />
+              Publish payslip
+            </button>
           )}
         </div>
         <div className="divide-y">
-          {payslips.length === 0 && <div className="py-6 text-center text-muted-foreground text-sm">No payslips yet.</div>}
-          {payslips.map(s => (
+          {payslips.length === 0 && (
+            <div className="py-6 text-center text-muted-foreground text-sm">No payslips yet.</div>
+          )}
+          {payslips.map((s) => (
             <div key={s.id} className="py-2 flex items-center justify-between gap-2 text-sm">
-              <div>{new Date(s.period).toLocaleDateString("en-KE", { month: "long", year: "numeric" })} · Gross {money(s.gross_pay, emp.salary_currency)} · Net {money(s.net_pay, emp.salary_currency)}</div>
-              {s.file_path && <button onClick={() => downloadPayslip(s.file_path)} className="text-primary text-xs inline-flex items-center gap-1"><Download className="h-3 w-3" />Download</button>}
+              <div>
+                {new Date(s.period).toLocaleDateString("en-KE", { month: "long", year: "numeric" })}{" "}
+                · Gross {money(s.gross_pay, emp.salary_currency)} · Net{" "}
+                {money(s.net_pay, emp.salary_currency)}
+              </div>
+              {s.file_path && (
+                <button
+                  onClick={() => downloadPayslip(s.file_path)}
+                  className="text-primary text-xs inline-flex items-center gap-1"
+                >
+                  <Download className="h-3 w-3" />
+                  Download
+                </button>
+              )}
             </div>
           ))}
         </div>
       </div>
 
       {payslipOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setPayslipOpen(false)}>
-          <form onClick={e => e.stopPropagation()} onSubmit={publishPayslip} className="bg-card w-full max-w-md rounded-lg p-6 space-y-3">
-            <div className="flex justify-between"><h2 className="text-lg font-semibold">Publish payslip</h2><button type="button" onClick={() => setPayslipOpen(false)}><X className="h-4 w-4" /></button></div>
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setPayslipOpen(false)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={publishPayslip}
+            className="bg-card w-full max-w-md rounded-lg p-6 space-y-3"
+          >
+            <div className="flex justify-between">
+              <h2 className="text-lg font-semibold">Publish payslip</h2>
+              <button type="button" onClick={() => setPayslipOpen(false)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
             <Field label="Pay period">
-              <input required type="month" value={payslipForm.period} onChange={e => setPayslipForm({ ...payslipForm, period: e.target.value })} className={input(true)} />
+              <input
+                required
+                type="month"
+                value={payslipForm.period}
+                onChange={(e) => setPayslipForm({ ...payslipForm, period: e.target.value })}
+                className={input(true)}
+              />
             </Field>
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Gross pay"><input type="number" step="0.01" value={payslipForm.gross_pay} onChange={e => setPayslipForm({ ...payslipForm, gross_pay: e.target.value })} className={input(true)} /></Field>
-              <Field label="Net pay"><input type="number" step="0.01" value={payslipForm.net_pay} onChange={e => setPayslipForm({ ...payslipForm, net_pay: e.target.value })} className={input(true)} /></Field>
+              <Field label="Gross pay">
+                <input
+                  type="number"
+                  step="0.01"
+                  value={payslipForm.gross_pay}
+                  onChange={(e) => setPayslipForm({ ...payslipForm, gross_pay: e.target.value })}
+                  className={input(true)}
+                />
+              </Field>
+              <Field label="Net pay">
+                <input
+                  type="number"
+                  step="0.01"
+                  value={payslipForm.net_pay}
+                  onChange={(e) => setPayslipForm({ ...payslipForm, net_pay: e.target.value })}
+                  className={input(true)}
+                />
+              </Field>
             </div>
-            <Field label="Payslip file (optional PDF)"><input ref={payslipFileRef} type="file" accept="application/pdf" className="text-sm" /></Field>
-            <button disabled={busy} className="w-full h-10 rounded-md bg-primary text-primary-foreground text-sm font-medium">{busy ? "Publishing…" : "Publish"}</button>
+            <Field label="Payslip file (optional PDF)">
+              <input
+                ref={payslipFileRef}
+                type="file"
+                accept="application/pdf"
+                className="text-sm"
+              />
+            </Field>
+            <button
+              disabled={busy}
+              className="w-full h-10 rounded-md bg-primary text-primary-foreground text-sm font-medium"
+            >
+              {busy ? "Publishing…" : "Publish"}
+            </button>
           </form>
         </div>
       )}

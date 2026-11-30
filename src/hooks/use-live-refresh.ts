@@ -40,7 +40,9 @@ export function useLiveRefresh(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const fire = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => { void latest.current(); }, debounceMs);
+      timer = setTimeout(() => {
+        void latest.current();
+      }, debounceMs);
     };
 
     let ch = supabase.channel(`live-${tableKey.replace(/,/g, "-")}-${++channelSeq}`);
@@ -61,7 +63,9 @@ export function useLiveRefresh(
       subscribedBefore = true;
     });
 
-    const onVisible = () => { if (document.visibilityState === "visible") fire(); };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") fire();
+    };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", fire);
     window.addEventListener("naha:refresh", fire); // offline changes just synced

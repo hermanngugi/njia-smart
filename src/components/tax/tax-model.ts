@@ -95,7 +95,9 @@ export type TaxFilters = {
 };
 
 /** Reads one page of a table at a time (PostgREST caps a request at 1000 rows) and fails loudly. */
-export async function fetchPages(page: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) {
+export async function fetchPages(
+  page: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>,
+) {
   const size = 1000;
   const out: any[] = [];
   for (let from = 0; ; from += size) {

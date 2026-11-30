@@ -21,7 +21,10 @@ export function playNotificationSound() {
   try {
     const c = getCtx();
     const now = c.currentTime;
-    [[880, now, 0.09], [660, now + 0.09, 0.12]].forEach(([freq, start, dur]) => {
+    [
+      [880, now, 0.09],
+      [660, now + 0.09, 0.12],
+    ].forEach(([freq, start, dur]) => {
       const osc = c.createOscillator();
       const gain = c.createGain();
       osc.type = "sine";
@@ -47,8 +50,22 @@ export function playIctRequestSound(critical = false) {
     const now = c.currentTime;
     // A recognisably different three-pulse rising alarm; critical requests repeat once more.
     const pulses: Array<[number, number, number]> = critical
-      ? [[740, 0, 0.13], [990, 0.16, 0.13], [740, 0.32, 0.13], [990, 0.48, 0.18], [740, 0.78, 0.13], [990, 0.94, 0.13], [740, 1.10, 0.13], [990, 1.26, 0.18]]
-      : [[740, 0, 0.13], [990, 0.16, 0.13], [740, 0.32, 0.13], [990, 0.48, 0.18]];
+      ? [
+          [740, 0, 0.13],
+          [990, 0.16, 0.13],
+          [740, 0.32, 0.13],
+          [990, 0.48, 0.18],
+          [740, 0.78, 0.13],
+          [990, 0.94, 0.13],
+          [740, 1.1, 0.13],
+          [990, 1.26, 0.18],
+        ]
+      : [
+          [740, 0, 0.13],
+          [990, 0.16, 0.13],
+          [740, 0.32, 0.13],
+          [990, 0.48, 0.18],
+        ];
 
     for (const [frequency, offset, duration] of pulses) {
       const start = now + offset;

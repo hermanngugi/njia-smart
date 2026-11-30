@@ -8,7 +8,10 @@ export function TabSection({ label, onAdd, canAdd = true, children }: any) {
     <div className="space-y-2">
       {canAdd && (
         <div className="flex justify-end">
-          <Button size="sm" onClick={onAdd}><Plus className="h-3.5 w-3.5 mr-1" />Add {label}</Button>
+          <Button size="sm" onClick={onAdd}>
+            <Plus className="h-3.5 w-3.5 mr-1" />
+            Add {label}
+          </Button>
         </div>
       )}
       {children}
@@ -32,22 +35,40 @@ export function Card({ title, children }: any) {
     </div>
   );
 }
-export function Empty({ msg }: any) { return <p className="text-sm text-muted-foreground">{msg}</p>; }
+export function Empty({ msg }: any) {
+  return <p className="text-sm text-muted-foreground">{msg}</p>;
+}
 export function RelatedList({ rows, cols, empty }: any) {
-  if (!rows.length) return <div className="bg-card border rounded-lg p-8 text-center text-muted-foreground text-sm">{empty}</div>;
+  if (!rows.length)
+    return (
+      <div className="bg-card border rounded-lg p-8 text-center text-muted-foreground text-sm">
+        {empty}
+      </div>
+    );
   return (
     <div className="bg-card border rounded-lg overflow-hidden">
       <table className="w-full text-sm">
         <thead className="bg-muted/40 text-left text-xs text-muted-foreground border-b">
-          <tr>{cols.map((c:string)=> <th key={c} className="py-2 px-3 capitalize">{c.replace(/_/g, " ")}</th>)}</tr>
+          <tr>
+            {cols.map((c: string) => (
+              <th key={c} className="py-2 px-3 capitalize">
+                {c.replace(/_/g, " ")}
+              </th>
+            ))}
+          </tr>
         </thead>
         <tbody>
-          {rows.map((r:any) => (
+          {rows.map((r: any) => (
             <tr key={r.id} className="border-b last:border-0">
-              {cols.map((c:string) => (
+              {cols.map((c: string) => (
                 <td key={c} className="py-2 px-3">
-                  {c.endsWith("_at") || c.endsWith("date") ? formatDate(r[c]) :
-                    typeof r[c] === "string" ? <span className="capitalize">{r[c].replace(/_/g, " ")}</span> : r[c]}
+                  {c.endsWith("_at") || c.endsWith("date") ? (
+                    formatDate(r[c])
+                  ) : typeof r[c] === "string" ? (
+                    <span className="capitalize">{r[c].replace(/_/g, " ")}</span>
+                  ) : (
+                    r[c]
+                  )}
                 </td>
               ))}
             </tr>
@@ -59,7 +80,12 @@ export function RelatedList({ rows, cols, empty }: any) {
 }
 
 export function TaxList({ rows, onDelete, empty, canDelete }: any) {
-  if (!rows.length) return <div className="bg-card border rounded-lg p-8 text-center text-muted-foreground text-sm">{empty}</div>;
+  if (!rows.length)
+    return (
+      <div className="bg-card border rounded-lg p-8 text-center text-muted-foreground text-sm">
+        {empty}
+      </div>
+    );
   return (
     <div className="bg-card border rounded-lg overflow-hidden">
       <table className="w-full text-sm">
@@ -79,11 +105,19 @@ export function TaxList({ rows, onDelete, empty, canDelete }: any) {
               <td className="py-2 px-3">{formatDate(r.period_end)}</td>
               <td className="py-2 px-3">{formatDate(r.due_date)}</td>
               <td className="py-2 px-3 capitalize">{r.status?.replace(/_/g, " ")}</td>
-              {canDelete && <td className="py-2 px-3">
-                <button type="button" onClick={() => onDelete(r.id)} className="text-muted-foreground hover:text-destructive p-1" aria-label="Delete filing history" title="Delete filing history">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </td>}
+              {canDelete && (
+                <td className="py-2 px-3">
+                  <button
+                    type="button"
+                    onClick={() => onDelete(r.id)}
+                    className="text-muted-foreground hover:text-destructive p-1"
+                    aria-label="Delete filing history"
+                    title="Delete filing history"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
