@@ -38,18 +38,36 @@ export const createStaff = createServerFn({ method: "POST" })
     if (created.error || !created.data.user) throw new Error(created.error?.message || "Failed to create user");
     const uid = created.data.user.id;
 
-    // Profile may have been auto-created by trigger; upsert extra fields
-    await supabaseAdmin.from("profiles").upsert({
-      id: uid,
-      full_name: data.full_name,
-      department: data.department ?? null,
-      phone: data.phone ?? null,
-    });
+    // Any failure below removes the new account, so no half-configured user is left behind.
+    try {
+      // Profile may have been auto-created by trigger; upsert extra fields
+      const profile = await supabaseAdmin.from("profiles").upsert({
+        id: uid,
+        full_name: data.full_name,
+        department: data.department ?? null,
+        phone: data.phone ?? null,
+      });
+      if (profile.error) throw new Error(profile.error.message);
 
-    // The signup trigger gives every new user a default staff role; replace
-    // it with the role chosen here so they end up with exactly that one.
-    await supabaseAdmin.from("user_roles").delete().eq("user_id", uid);
-    await supabaseAdmin.from("user_roles").insert({ user_id: uid, role: data.role as any });
+      // New accounts have no role; give them exactly the one chosen here, then read it back.
+      const removed = await supabaseAdmin.from("user_roles").delete().eq("user_id", uid);
+      if (removed.error) throw new Error(removed.error.message);
+      const added = await supabaseAdmin.from("user_roles").insert({ user_id: uid, role: data.role });
+      if (added.error) throw new Error(added.error.message);
+      const check = await supabaseAdmin.from("user_roles").select("role").eq("user_id", uid);
+      if (check.error) throw new Error(check.error.message);
+      if (check.data.length !== 1 || check.data[0].role !== data.role) {
+        throw new Error("the role was not saved correctly");
+      }
+    } catch (err) {
+      const undo = await supabaseAdmin.auth.admin.deleteUser(uid);
+      const reason = err instanceof Error ? err.message : "unknown error";
+      throw new Error(
+        undo.error
+          ? `Account setup failed (${reason}) and the account could not be removed. Check it on the Team page.`
+          : `Account setup failed, nothing was created: ${reason}`,
+      );
+    }
     return { ok: true, user_id: uid };
   });
 

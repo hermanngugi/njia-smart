@@ -1035,6 +1035,7 @@ export type Database = {
           created_at: string
           hidden_at: string | null
           id: string
+          last_delivered_at: string | null
           last_read_at: string | null
           user_id: string
         }
@@ -1044,6 +1045,7 @@ export type Database = {
           created_at?: string
           hidden_at?: string | null
           id?: string
+          last_delivered_at?: string | null
           last_read_at?: string | null
           user_id: string
         }
@@ -1053,6 +1055,7 @@ export type Database = {
           created_at?: string
           hidden_at?: string | null
           id?: string
+          last_delivered_at?: string | null
           last_read_at?: string | null
           user_id?: string
         }
@@ -1134,6 +1137,7 @@ export type Database = {
           body: string | null
           channel_id: string
           created_at: string
+          deleted_at: string | null
           id: string
           mentioned_user_ids: string[]
           sender_id: string
@@ -1144,6 +1148,7 @@ export type Database = {
           body?: string | null
           channel_id: string
           created_at?: string
+          deleted_at?: string | null
           id?: string
           mentioned_user_ids?: string[]
           sender_id: string
@@ -1154,6 +1159,7 @@ export type Database = {
           body?: string | null
           channel_id?: string
           created_at?: string
+          deleted_at?: string | null
           id?: string
           mentioned_user_ids?: string[]
           sender_id?: string
@@ -1329,7 +1335,7 @@ export type Database = {
         Row: {
           client_id: string
           login_email: string | null
-          login_password: string | null
+          login_password_enc: string | null
           tax_type: string
           updated_at: string
           updated_by: string | null
@@ -1337,7 +1343,7 @@ export type Database = {
         Insert: {
           client_id: string
           login_email?: string | null
-          login_password?: string | null
+          login_password_enc?: string | null
           tax_type: string
           updated_at?: string
           updated_by?: string | null
@@ -1345,7 +1351,7 @@ export type Database = {
         Update: {
           client_id?: string
           login_email?: string | null
-          login_password?: string | null
+          login_password_enc?: string | null
           tax_type?: string
           updated_at?: string
           updated_by?: string | null
@@ -3420,6 +3426,17 @@ export type Database = {
       }
     }
     Functions: {
+      chat_mark_delivered: { Args: never; Returns: undefined }
+      chat_mark_read: { Args: { _channel_id: string }; Returns: undefined }
+      delete_chat_message_for_everyone: { Args: { _message_id: string }; Returns: string }
+      get_obligation_login: {
+        Args: { _client_id: string; _tax_type: string }
+        Returns: { login_email: string; login_password: string }[]
+      }
+      save_obligation_login: {
+        Args: { _client_id: string; _tax_type: string; _email: string; _password: string }
+        Returns: undefined
+      }
       audit_record_procedure_signoff: {
         Args: {
           p_comments?: string

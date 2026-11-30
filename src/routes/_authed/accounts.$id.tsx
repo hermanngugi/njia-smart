@@ -105,7 +105,6 @@ function InvoiceDetail() {
     if (!newPay.amount) return toast.error("Enter amount");
     setUploading(true);
     const { data: { user } } = await supabase.auth.getUser();
-    let receipt_url: string | null = null;
     let receipt_path: string | null = null;
     if (receiptFile) {
       const ext = receiptFile.name.split(".").pop() || "bin";
@@ -113,9 +112,8 @@ function InvoiceDetail() {
       const up = await supabase.storage.from("payment-receipts").upload(path, receiptFile);
       if (up.error) { setUploading(false); return toast.error(up.error.message); }
       receipt_path = path;
-      receipt_url = supabase.storage.from("payment-receipts").getPublicUrl(path).data.publicUrl;
     }
-    const { error } = await supabase.from("payments").insert({ invoice_id: id, client_id: inv.client_id, ...newPay, receipt_url, receipt_path, recorded_by: user?.id });
+    const { error } = await supabase.from("payments").insert({ invoice_id: id, client_id: inv.client_id, ...newPay, receipt_path, recorded_by: user?.id });
     setUploading(false);
     if (error) toast.error(error.message);
     else { toast.success("Payment recorded"); setNewPay({ amount: 0, payment_date: today, method: "mpesa", reference: "", notes: "" }); setReceiptFile(null); load(); }

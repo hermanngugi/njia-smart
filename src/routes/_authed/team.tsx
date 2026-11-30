@@ -39,8 +39,8 @@ function TeamPage() {
       const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
       if (error) toast.error(error.message); else { toast.success(`${ROLE_LABELS[role]} granted`); load(); }
     } else {
-      const { error } = await supabase.from("user_roles").delete().eq("user_id", userId).eq("role", role);
-      if (error) toast.error(error.message); else { toast.success("Role removed"); load(); }
+      const { data, error } = await supabase.from("user_roles").delete().eq("user_id", userId).eq("role", role).select("role");
+      if (error) toast.error(error.message); else if (!data?.length) toast.error("Role was not removed"); else { toast.success("Role removed"); load(); }
     }
   }
 

@@ -150,7 +150,6 @@ function AccountsPage() {
     if (!pay.amount) return toast.error("Enter amount");
     setSavingPay(true);
     const { data: { user } } = await supabase.auth.getUser();
-    let receipt_url: string | null = null;
     let receipt_path: string | null = null;
     if (payFile) {
       const ext = payFile.name.split(".").pop() || "bin";
@@ -158,7 +157,6 @@ function AccountsPage() {
       const up = await supabase.storage.from("payment-receipts").upload(path, payFile);
       if (up.error) { setSavingPay(false); return toast.error(up.error.message); }
       receipt_path = path;
-      receipt_url = supabase.storage.from("payment-receipts").getPublicUrl(path).data.publicUrl;
     }
     const { error } = await supabase.from("payments").insert({
       client_id: pay.client_id,
@@ -168,7 +166,7 @@ function AccountsPage() {
       method: pay.method,
       reference: pay.reference || null,
       notes: pay.notes || null,
-      receipt_url, receipt_path,
+      receipt_path,
       recorded_by: user?.id,
     });
     setSavingPay(false);

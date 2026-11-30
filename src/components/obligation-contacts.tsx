@@ -12,26 +12,26 @@ export function ObligationContacts({ clientId, taxType, label }: { clientId: str
   const [busy, setBusy] = useState(false);
   const [newContact, setNewContact] = useState({ name: "", email: "", phone: "" });
   const [open, setOpen] = useState(false);
+  const [canUseLogin, setCanUseLogin] = useState(false);
 
   async function load() {
     const [l, c] = await Promise.all([
-      supabase.from("client_obligation_logins").select("*").eq("client_id", clientId).eq("tax_type", taxType).maybeSingle(),
+      supabase.rpc("get_obligation_login", { _client_id: clientId, _tax_type: taxType }),
       supabase.from("client_obligation_contacts").select("*").eq("client_id", clientId).eq("tax_type", taxType).order("created_at"),
     ]);
-    setLogin(l.data ?? { login_email: "", login_password: "" });
+    setCanUseLogin(!l.error);
+    setLogin(l.data?.[0] ?? { login_email: "", login_password: "" });
     setContacts(c.data ?? []);
   }
   useEffect(() => { if (open) load(); }, [open, clientId, taxType]);
 
   async function saveLogin() {
     setBusy(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    const { error } = await supabase.from("client_obligation_logins").upsert({
-      client_id: clientId, tax_type: taxType,
-      login_email: login.login_email || null,
-      login_password: login.login_password || null,
-      updated_at: new Date().toISOString(),
-      updated_by: user?.id ?? null,
+    const { error } = await supabase.rpc("save_obligation_login", {
+      _client_id: clientId,
+      _tax_type: taxType,
+      _email: login.login_email ?? "",
+      _password: login.login_password ?? "",
     });
     setBusy(false);
     if (error) toast.error(error.message); else toast.success("Portal login saved");
@@ -62,6 +62,7 @@ export function ObligationContacts({ clientId, taxType, label }: { clientId: str
       </button>
       {open && (
         <div className="p-3 pt-0 space-y-4">
+          {canUseLogin && (
           <div>
             <div className="text-xs text-muted-foreground mb-1">Portal login (e.g. iTax, NSSF, SHA)</div>
             <div className="grid sm:grid-cols-2 gap-2">
@@ -75,6 +76,7 @@ export function ObligationContacts({ clientId, taxType, label }: { clientId: str
             </div>
             <Button size="sm" variant="outline" className="mt-2" onClick={saveLogin} disabled={busy}><Save className="h-3.5 w-3.5 mr-1" />Save login</Button>
           </div>
+          )}
 
           <div>
             <div className="text-xs text-muted-foreground mb-1">Additional contacts for this obligation</div>
