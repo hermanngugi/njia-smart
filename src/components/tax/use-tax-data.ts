@@ -26,20 +26,50 @@ export function useTaxData() {
       const year = todayNairobi().slice(0, 4);
       const [pol, cl, ob, ret, st, filed] = await Promise.all([
         db.from("tax_policies").select("*").eq("active", true).order("sort_order"),
-        fetchPages((a, b) => db.from("clients").select("id, company_name, is_paused").order("company_name").order("id").range(a, b)),
-        fetchPages((a, b) => db.from("client_tax_obligations").select("client_id, tax_type").eq("active", true).order("id").range(a, b)),
-        fetchPages((a, b) => db.from("tax_returns")
-          .select("id, client_id, return_type, period_start, period_end, due_date, status, assigned_to, docs_received_at, prepared_at, invoice_id")
-          .neq("status", "filed").order("due_date").order("id").range(a, b)),
+        fetchPages((a, b) =>
+          db
+            .from("clients")
+            .select("id, company_name, is_paused")
+            .order("company_name")
+            .order("id")
+            .range(a, b),
+        ),
+        fetchPages((a, b) =>
+          db
+            .from("client_tax_obligations")
+            .select("client_id, tax_type")
+            .eq("active", true)
+            .order("id")
+            .range(a, b),
+        ),
+        fetchPages((a, b) =>
+          db
+            .from("tax_returns")
+            .select(
+              "id, client_id, return_type, period_start, period_end, due_date, status, assigned_to, docs_received_at, prepared_at, invoice_id",
+            )
+            .neq("status", "filed")
+            .order("due_date")
+            .order("id")
+            .range(a, b),
+        ),
         db.from("profiles").select("id, full_name").order("full_name"),
-        db.from("tax_returns").select("id", { count: "exact", head: true }).eq("status", "filed").gte("due_date", `${year}-01-01`),
+        db
+          .from("tax_returns")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "filed")
+          .gte("due_date", `${year}-01-01`),
       ]);
       if (pol.error) throw new Error(pol.error.message);
 
       const ids = ret.map((r: any) => r.id);
-      const docRows = (await Promise.all(
-        chunk(ids, 100).map(group => db.from("documents").select("tax_return_id").in("tax_return_id", group)),
-      )).flatMap((res: any) => res.data ?? []);
+      const docRows = (
+        await Promise.all(
+          chunk(ids, 100).map((group) =>
+            db.from("documents").select("tax_return_id").in("tax_return_id", group),
+          ),
+        )
+      ).flatMap((res: any) => res.data ?? []);
 
       setPolicies(pol.data ?? []);
       setClients(cl);
@@ -55,10 +85,18 @@ export function useTaxData() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const staffMap = useMemo(() => new Map<string, string>(staff.map((s: any) => [s.id, s.full_name || "Unnamed"])), [staff]);
-  const clientMap = useMemo(() => new Map<string, any>(clients.map((c: any) => [c.id, c])), [clients]);
+  const staffMap = useMemo(
+    () => new Map<string, string>(staff.map((s: any) => [s.id, s.full_name || "Unnamed"])),
+    [staff],
+  );
+  const clientMap = useMemo(
+    () => new Map<string, any>(clients.map((c: any) => [c.id, c])),
+    [clients],
+  );
 
   // Earliest open filing per client + tax type = the one being worked on now.
   const current = useMemo(() => {
@@ -70,7 +108,19 @@ export function useTaxData() {
     return m;
   }, [openReturns]);
 
-  return { loading, reload: load, policies, clients, clientMap, obligations, current, receiptIds, staff, staffMap, filedThisYear };
+  return {
+    loading,
+    reload: load,
+    policies,
+    clients,
+    clientMap,
+    obligations,
+    current,
+    receiptIds,
+    staff,
+    staffMap,
+    filedThisYear,
+  };
 }
 
 export type TaxData = ReturnType<typeof useTaxData>;

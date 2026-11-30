@@ -4,14 +4,32 @@ import type { Op, Row } from "./filters.ts";
 import { OFFLINE_CONFIG as cfg } from "./config.ts";
 
 export type CacheEntry = {
-  key: string; ut: string; userId: string; table: string; method: string; url: string;
-  status: number; contentType: string | null; contentRange: string | null; body: string; ts: number;
+  key: string;
+  ut: string;
+  userId: string;
+  table: string;
+  method: string;
+  url: string;
+  status: number;
+  contentType: string | null;
+  contentRange: string | null;
+  body: string;
+  ts: number;
 };
 
 export type OutboxItem = {
-  id?: number; userId: string; method: string; url: string; table: string;
-  headers: Record<string, string>; body: string | null; ts: number;
-  status: "pending" | "failed"; error?: string; injectedId?: boolean; attempts: number;
+  id?: number;
+  userId: string;
+  method: string;
+  url: string;
+  table: string;
+  headers: Record<string, string>;
+  body: string | null;
+  ts: number;
+  status: "pending" | "failed";
+  error?: string;
+  injectedId?: boolean;
+  attempts: number;
 };
 
 // ---- read cache --------------------------------------------------------------
@@ -36,10 +54,14 @@ export function redact(table: string, bodyText: string): string {
   if (!cols?.length) return bodyText;
   try {
     const j = JSON.parse(bodyText);
-    const strip = (r: any) => { if (r && typeof r === "object") for (const c of cols) delete r[c]; };
+    const strip = (r: any) => {
+      if (r && typeof r === "object") for (const c of cols) delete r[c];
+    };
     Array.isArray(j) ? j.forEach(strip) : strip(j);
     return JSON.stringify(j);
-  } catch { return bodyText; }
+  } catch {
+    return bodyText;
+  }
 }
 
 /** Reflect a queued write in every cached result of that table. */
@@ -50,7 +72,8 @@ export async function applyOptimistic(userId: string, table: string, op: Op): Pr
     if (e.method !== "GET") continue;
     const r = applyOp(e.body, e.url, op);
     if (!r) continue;
-    for (const m of r.matched) if (!matched.some((x) => x.id !== undefined && x.id === m.id)) matched.push(m);
+    for (const m of r.matched)
+      if (!matched.some((x) => x.id !== undefined && x.id === m.id)) matched.push(m);
     await idb.put("cache", { ...e, body: r.body });
   }
   return matched;

@@ -37,15 +37,21 @@ function open(): Promise<IDBDatabase | null> {
   return dbPromise;
 }
 
-function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest | void, fallback: T,
-  pick?: (req: IDBRequest | void) => T): Promise<T> {
+function run<T>(
+  store: string,
+  mode: IDBTransactionMode,
+  fn: (s: IDBObjectStore) => IDBRequest | void,
+  fallback: T,
+  pick?: (req: IDBRequest | void) => T,
+): Promise<T> {
   return open().then((db) => {
     if (!db) return fallback;
     return new Promise<T>((resolve) => {
       try {
         const tx = db.transaction(store, mode);
         const req = fn(tx.objectStore(store));
-        tx.oncomplete = () => resolve(pick ? pick(req) : ((req as IDBRequest | undefined)?.result as T));
+        tx.oncomplete = () =>
+          resolve(pick ? pick(req) : ((req as IDBRequest | undefined)?.result as T));
         tx.onerror = () => resolve(fallback);
         tx.onabort = () => resolve(fallback);
       } catch {
@@ -74,12 +80,21 @@ export const idb = {
     const n = await idb.count(store);
     if (n <= max) return;
     let toDelete = n - max;
-    await run<void>(store, "readwrite", (s) => {
-      const cur = s.index(index).openCursor();
-      cur.onsuccess = () => {
-        const c = cur.result;
-        if (c && toDelete > 0) { c.delete(); toDelete--; c.continue(); }
-      };
-    }, undefined);
+    await run<void>(
+      store,
+      "readwrite",
+      (s) => {
+        const cur = s.index(index).openCursor();
+        cur.onsuccess = () => {
+          const c = cur.result;
+          if (c && toDelete > 0) {
+            c.delete();
+            toDelete--;
+            c.continue();
+          }
+        };
+      },
+      undefined,
+    );
   },
 };

@@ -13,7 +13,10 @@ export function useChatUnreadCount() {
   const [count, setCount] = useState(0);
 
   async function load() {
-    if (!user) { setCount(0); return; }
+    if (!user) {
+      setCount(0);
+      return;
+    }
     const { count: c } = await supabase
       .from("notifications")
       .select("id", { count: "exact", head: true })
@@ -23,15 +26,23 @@ export function useChatUnreadCount() {
     setCount(c ?? 0);
   }
 
-  useEffect(() => { load(); }, [user?.id]);
+  useEffect(() => {
+    load();
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user) return;
     const ch = supabase
       .channel("chat-unread-" + user.id)
-      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` }, load)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        load,
+      )
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => {
+      supabase.removeChannel(ch);
+    };
   }, [user?.id]);
 
   return count;

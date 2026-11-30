@@ -1,6 +1,12 @@
 // Shared constants and helpers for tasks.
 
-export const TASK_STATUSES = ["todo", "in_progress", "waiting_on_client", "done", "cancelled"] as const;
+export const TASK_STATUSES = [
+  "todo",
+  "in_progress",
+  "waiting_on_client",
+  "done",
+  "cancelled",
+] as const;
 
 // "blocked" is no longer offered, but any older record still reads properly.
 export const STATUS_LABEL: Record<string, string> = {
@@ -30,7 +36,8 @@ export function workingDaysSince(iso?: string | null): number {
 }
 
 /** In progress with no progress update or step change for 3 working days. */
-export const isStale = (task: any) => task?.status === "in_progress" && workingDaysSince(task.last_update_at ?? task.created_at) >= 3;
+export const isStale = (task: any) =>
+  task?.status === "in_progress" && workingDaysSince(task.last_update_at ?? task.created_at) >= 3;
 
 /** Waiting on the client (not on us): not counted as overdue against the assignee. */
 export const isWaitingOnClient = (task: any) => task?.status === "waiting_on_client";
@@ -50,7 +57,12 @@ export function chaseDue(task: any): boolean {
 /** Runs the task: Director/Admin, the assignee, the giver or the supervisor. */
 export function isLeadOf(task: any, userId?: string | null, isAdmin?: boolean): boolean {
   if (!task || !userId) return false;
-  return !!isAdmin || task.assigned_to === userId || task.created_by === userId || task.supervisor_id === userId;
+  return (
+    !!isAdmin ||
+    task.assigned_to === userId ||
+    task.created_by === userId ||
+    task.supervisor_id === userId
+  );
 }
 
 /** Supervisor side: may give guidance. */
@@ -61,8 +73,10 @@ export function isSupervisorOf(task: any, userId?: string | null, isAdmin?: bool
 
 /** People to tell about something that happened on the task (never yourself). */
 export function peopleToNotify(task: any, exceptUserId?: string | null): string[] {
-  const ids = [task?.assigned_to, task?.supervisor_id, task?.created_by].filter(Boolean) as string[];
-  return [...new Set(ids)].filter(id => id !== exceptUserId);
+  const ids = [task?.assigned_to, task?.supervisor_id, task?.created_by].filter(
+    Boolean,
+  ) as string[];
+  return [...new Set(ids)].filter((id) => id !== exceptUserId);
 }
 
 export function safeFileName(name: string): string {

@@ -7,11 +7,21 @@ import { IctEquipment } from "@/components/ict/ict-equipment";
 import { IctPasswordVault } from "@/components/ict/ict-password-vault";
 
 export const Route = createFileRoute("/_authed/ict")({
-  head: () => ({ meta: [{ title: "ICT | G.K Nahashon & Company" }, { name: "description", content: "IT requests, projects, equipment and passwords." }] }),
+  head: () => ({
+    meta: [
+      { title: "ICT | G.K Nahashon & Company" },
+      { name: "description", content: "IT requests, projects, equipment and passwords." },
+    ],
+  }),
   component: IctPage,
 });
 
-const TABS = [["requests", "Requests"], ["projects", "Projects"], ["equipment", "Equipment"], ["passwords", "Passwords"]] as const;
+const TABS = [
+  ["requests", "Requests"],
+  ["projects", "Projects"],
+  ["equipment", "Equipment"],
+  ["passwords", "Passwords"],
+] as const;
 type Tab = (typeof TABS)[number][0];
 
 function IctPage() {
@@ -27,7 +37,13 @@ function IctPage() {
       {tabs.length > 1 && (
         <div className="flex flex-wrap gap-1.5">
           {tabs.map(([k, label]) => (
-            <button key={k} onClick={() => setTab(k)} className={`text-sm px-3 py-1.5 rounded-full border ${tab === k ? "bg-primary text-primary-foreground border-primary" : "bg-background hover:bg-muted"}`}>{label}</button>
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={`text-sm px-3 py-1.5 rounded-full border ${tab === k ? "bg-primary text-primary-foreground border-primary" : "bg-background hover:bg-muted"}`}
+            >
+              {label}
+            </button>
           ))}
         </div>
       )}

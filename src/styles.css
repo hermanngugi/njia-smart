@@ -85,7 +85,7 @@
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.20 0.025 265);
+  --background: oklch(0.2 0.025 265);
   --foreground: oklch(0.96 0 0);
   --card: oklch(0.255 0.035 268);
   --card-foreground: oklch(0.96 0 0);
@@ -97,26 +97,26 @@
   --secondary-foreground: oklch(0.96 0 0);
   --muted: oklch(0.32 0.035 265);
   --muted-foreground: oklch(0.78 0.025 260);
-  --accent: oklch(0.70 0.19 35);
+  --accent: oklch(0.7 0.19 35);
   --accent-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.70 0.18 27);
+  --destructive: oklch(0.7 0.18 27);
   --destructive-foreground: oklch(0.99 0 0);
   --border: oklch(1 0 0 / 20%);
   --input: oklch(1 0 0 / 24%);
   --ring: oklch(0.68 0.16 273);
-  --chart-1: oklch(0.70 0.16 273);
+  --chart-1: oklch(0.7 0.16 273);
   --chart-2: oklch(0.74 0.17 35);
   --chart-3: oklch(0.72 0.14 220);
   --chart-4: oklch(0.78 0.14 150);
   --chart-5: oklch(0.74 0.16 320);
-  --sidebar: oklch(0.20 0.035 268);
+  --sidebar: oklch(0.2 0.035 268);
   --sidebar-foreground: oklch(0.96 0 0);
-  --sidebar-primary: oklch(0.70 0.19 35);
+  --sidebar-primary: oklch(0.7 0.19 35);
   --sidebar-primary-foreground: oklch(0.99 0 0);
   --sidebar-accent: oklch(0.32 0.045 270);
   --sidebar-accent-foreground: oklch(0.98 0 0);
   --sidebar-border: oklch(1 0 0 / 16%);
-  --sidebar-ring: oklch(0.70 0.19 35);
+  --sidebar-ring: oklch(0.7 0.19 35);
 }
 
 /* Improve the visibility of common status colours used by older widgets.
@@ -133,13 +133,13 @@
 }
 
 .dark .text-orange-600 {
-  color: oklch(0.80 0.17 45);
+  color: oklch(0.8 0.17 45);
 }
 
 .dark .text-blue-600,
 .dark .text-sky-600,
 .dark .text-cyan-600 {
-  color: oklch(0.80 0.12 235);
+  color: oklch(0.8 0.12 235);
 }
 
 .dark .text-indigo-600,
@@ -164,9 +164,10 @@
   opacity: 0.75;
 }
 
-
 @layer base {
-  * { border-color: var(--color-border); }
+  * {
+    border-color: var(--color-border);
+  }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
@@ -180,27 +181,59 @@
    asked their OS for reduced motion.
 --------------------------------------------------------------------- */
 @keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 @keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 @keyframes scale-in {
-  from { opacity: 0; transform: scale(0.97); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-.animate-fade-in { animation: fade-in 0.2s ease-out both; }
-.animate-fade-in-up { animation: fade-in-up 0.25s ease-out both; }
-.animate-scale-in { animation: scale-in 0.15s ease-out both; }
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out both;
+}
+.animate-fade-in-up {
+  animation: fade-in-up 0.25s ease-out both;
+}
+.animate-scale-in {
+  animation: scale-in 0.15s ease-out both;
+}
 
-.card-hover { transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
-.card-hover:hover { transform: translateY(-1px); }
+.card-hover {
+  transition:
+    box-shadow 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+.card-hover:hover {
+  transform: translateY(-1px);
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in, .animate-fade-in-up, .animate-scale-in, .card-hover {
+  .animate-fade-in,
+  .animate-fade-in-up,
+  .animate-scale-in,
+  .card-hover {
     animation: none !important;
     transition: none !important;
     transform: none !important;
@@ -209,27 +242,66 @@
 
 /* Phase 2: subtle dashboard and navigation motion. Keep travel distances small. */
 @keyframes page-enter-motion {
-  from { opacity: 0.82; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0.82;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 @keyframes nav-submenu-enter {
-  from { opacity: 0; transform: translateY(-3px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
-.page-enter-motion { animation: page-enter-motion 0.2s ease-out both; }
-.dashboard-page-enter > * { animation: fade-in-up 0.24s ease-out both; }
-.dashboard-page-enter > *:nth-child(2) { animation-delay: 25ms; }
-.dashboard-page-enter > *:nth-child(3) { animation-delay: 45ms; }
-.dashboard-page-enter > *:nth-child(4) { animation-delay: 65ms; }
-.dashboard-kpi-grid > * { animation: fade-in-up 0.26s ease-out both; }
-.dashboard-kpi-grid > *:nth-child(2) { animation-delay: 25ms; }
-.dashboard-kpi-grid > *:nth-child(3) { animation-delay: 50ms; }
-.dashboard-kpi-grid > *:nth-child(4) { animation-delay: 75ms; }
-.dashboard-kpi-grid > *:nth-child(5) { animation-delay: 100ms; }
-.dashboard-kpi-grid > *:nth-child(6) { animation-delay: 125ms; }
-.nav-submenu-enter { animation: nav-submenu-enter 0.16s ease-out both; }
+.page-enter-motion {
+  animation: page-enter-motion 0.2s ease-out both;
+}
+.dashboard-page-enter > * {
+  animation: fade-in-up 0.24s ease-out both;
+}
+.dashboard-page-enter > *:nth-child(2) {
+  animation-delay: 25ms;
+}
+.dashboard-page-enter > *:nth-child(3) {
+  animation-delay: 45ms;
+}
+.dashboard-page-enter > *:nth-child(4) {
+  animation-delay: 65ms;
+}
+.dashboard-kpi-grid > * {
+  animation: fade-in-up 0.26s ease-out both;
+}
+.dashboard-kpi-grid > *:nth-child(2) {
+  animation-delay: 25ms;
+}
+.dashboard-kpi-grid > *:nth-child(3) {
+  animation-delay: 50ms;
+}
+.dashboard-kpi-grid > *:nth-child(4) {
+  animation-delay: 75ms;
+}
+.dashboard-kpi-grid > *:nth-child(5) {
+  animation-delay: 100ms;
+}
+.dashboard-kpi-grid > *:nth-child(6) {
+  animation-delay: 125ms;
+}
+.nav-submenu-enter {
+  animation: nav-submenu-enter 0.16s ease-out both;
+}
 @media (prefers-reduced-motion: reduce) {
-  .page-enter-motion, .dashboard-page-enter > *, .dashboard-kpi-grid > *, .nav-submenu-enter {
+  .page-enter-motion,
+  .dashboard-page-enter > *,
+  .dashboard-kpi-grid > *,
+  .nav-submenu-enter {
     animation: none !important;
   }
 }
@@ -240,35 +312,65 @@
    do not override its widths from here.
    ========================================================================= */
 
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { overscroll-behavior-y: contain; }
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  overscroll-behavior-y: contain;
+}
 
 /* Mobile browsers count the area behind the address bar in "100vh". */
 @supports (height: 100dvh) {
-  .h-screen { height: 100dvh; }
-  .min-h-screen { min-height: 100dvh; }
-  .max-h-\[90vh\] { max-height: 90dvh; }
-  .max-h-\[92vh\] { max-height: 92dvh; }
-  .max-h-\[94vh\] { max-height: 94dvh; }
+  .h-screen {
+    height: 100dvh;
+  }
+  .min-h-screen {
+    min-height: 100dvh;
+  }
+  .max-h-\[90vh\] {
+    max-height: 90dvh;
+  }
+  .max-h-\[92vh\] {
+    max-height: 92dvh;
+  }
+  .max-h-\[94vh\] {
+    max-height: 94dvh;
+  }
 }
 
 /* A table wider than its card scrolls inside the card. */
-:has(> table) { max-width: 100%; overflow-x: auto; }
-@media print { :has(> table) { overflow: visible; } }
+:has(> table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+@media print {
+  :has(> table) {
+    overflow: visible;
+  }
+}
 
 /* Pop-up windows taller than the screen scroll instead of being cut off. */
-[class~="fixed"][class~="inset-0"][class~="items-center"][class~="justify-center"] { overflow-y: auto; }
+[class~="fixed"][class~="inset-0"][class~="items-center"][class~="justify-center"] {
+  overflow-y: auto;
+}
 @supports (align-items: safe center) {
-  [class~="fixed"][class~="inset-0"][class~="items-center"][class~="justify-center"] { align-items: safe center; }
+  [class~="fixed"][class~="inset-0"][class~="items-center"][class~="justify-center"] {
+    align-items: safe center;
+  }
 }
 
 /* Hover-only controls must stay visible on touch screens. */
 @media (hover: none) {
-  [class*="group-hover:opacity-100"] { opacity: 1; }
+  [class*="group-hover:opacity-100"] {
+    opacity: 1;
+  }
 }
 
 @media (pointer: coarse) {
-  select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
+  select,
+  textarea,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
     min-height: 2.5rem;
     font-size: 16px;
   }
@@ -278,13 +380,28 @@ body { overscroll-behavior-y: contain; }
   main [class~="grid-cols-3"],
   main [class~="grid-cols-4"],
   main [class~="grid-cols-5"],
-  main [class~="grid-cols-6"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  main form [class~="grid-cols-2"] { grid-template-columns: minmax(0, 1fr); }
-  main input, main select, main textarea { min-width: 0; max-width: 100%; }
+  main [class~="grid-cols-6"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  main form [class~="grid-cols-2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  main input,
+  main select,
+  main textarea {
+    min-width: 0;
+    max-width: 100%;
+  }
   /* Page heading and its buttons wrap instead of pushing off screen. */
-  main [class~="justify-between"] { flex-wrap: wrap; gap: 0.5rem; }
+  main [class~="justify-between"] {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
 
-  [role="dialog"] { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  [role="dialog"] {
+    max-width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
   .mobile-search-dialog {
     top: max(0.5rem, env(safe-area-inset-top)) !important;
     width: calc(100vw - 1rem) !important;
@@ -294,5 +411,7 @@ body { overscroll-behavior-y: contain; }
 
 @media print {
   .app-sidebar,
-  header { display: none !important; }
+  header {
+    display: none !important;
+  }
 }

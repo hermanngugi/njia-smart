@@ -2,7 +2,18 @@ import { Plus } from "lucide-react";
 import type { ServiceModuleCtx } from "./use-service-module";
 
 export function ModuleHeader({ ctx }: { ctx: ServiceModuleCtx }) {
-  const { defaultStageKey, tab, setTab, rows, setDialog, clientRollup, TABS, moduleLabel, tagline, projectTemplates } = ctx;
+  const {
+    defaultStageKey,
+    tab,
+    setTab,
+    rows,
+    setDialog,
+    clientRollup,
+    TABS,
+    moduleLabel,
+    tagline,
+    projectTemplates,
+  } = ctx;
   return (
     <>
       <div className="flex justify-between items-center flex-wrap gap-3">
@@ -11,12 +22,31 @@ export function ModuleHeader({ ctx }: { ctx: ServiceModuleCtx }) {
           <p className="text-sm text-muted-foreground">{tagline}</p>
         </div>
         {tab === "projects" && (
-          <button onClick={() => setDialog({ mode: "new", data: { client_id: "", title: "", description: "", start_date: "", due_date: "", status: "not_started", stage: defaultStageKey, service_type: projectTemplates[0]?.serviceType ?? "general" } })} className="h-9 px-3 rounded-md bg-primary text-primary-foreground text-sm inline-flex items-center gap-2"><Plus className="h-4 w-4" /> New project</button>
+          <button
+            onClick={() =>
+              setDialog({
+                mode: "new",
+                data: {
+                  client_id: "",
+                  title: "",
+                  description: "",
+                  start_date: "",
+                  due_date: "",
+                  status: "not_started",
+                  stage: defaultStageKey,
+                  service_type: projectTemplates[0]?.serviceType ?? "general",
+                },
+              })
+            }
+            className="h-9 px-3 rounded-md bg-primary text-primary-foreground text-sm inline-flex items-center gap-2"
+          >
+            <Plus className="h-4 w-4" /> New project
+          </button>
         )}
       </div>
 
       <div className="flex gap-1 border-b overflow-x-auto">
-        {TABS.map(t => (
+        {TABS.map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}

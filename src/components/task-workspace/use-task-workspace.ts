@@ -26,17 +26,23 @@ export function useTaskWorkspace(taskId: string) {
       supabase.from("tasks").select("*, clients(company_name)").eq("id", taskId).maybeSingle(),
       supabase.from("task_subtasks").select("*").eq("task_id", taskId).order("created_at"),
       supabase.from("task_comments").select("*").eq("task_id", taskId).order("created_at"),
-      supabase.from("task_outputs").select("*").eq("task_id", taskId).order("created_at", { ascending: false }),
+      supabase
+        .from("task_outputs")
+        .select("*")
+        .eq("task_id", taskId)
+        .order("created_at", { ascending: false }),
       supabase.from("profiles").select("id, full_name").order("full_name"),
     ]);
     // 42P01 / PGRST205 = the new tables don't exist yet (database update not run).
-    const missing = [st, out].some((r: any) => r.error && (r.error.code === "42P01" || r.error.code === "PGRST205"));
+    const missing = [st, out].some(
+      (r: any) => r.error && (r.error.code === "42P01" || r.error.code === "PGRST205"),
+    );
     setMissingSetup(missing);
     if (t.error) toast.error(t.error.message);
     setTask(t.data ?? null);
-    setSubtasks(missing ? [] : st.data ?? []);
+    setSubtasks(missing ? [] : (st.data ?? []));
     setUpdates((up.data ?? []) as any[]);
-    setOutputs(missing ? [] : out.data ?? []);
+    setOutputs(missing ? [] : (out.data ?? []));
     setStaff((prof.data ?? []) as any[]);
   }
 
@@ -46,19 +52,28 @@ export function useTaskWorkspace(taskId: string) {
   }, [taskId]);
   useLiveRefresh(["tasks", "task_comments", "task_subtasks", "task_outputs"], load);
 
-  const nameOf = (id?: string | null) => (id ? staff.find(p => p.id === id)?.full_name ?? "Unknown" : "—");
+  const nameOf = (id?: string | null) =>
+    id ? (staff.find((p) => p.id === id)?.full_name ?? "Unknown") : "—";
   const isLead = isLeadOf(task, user?.id, isAdmin);
   const isSupervisor = isSupervisorOf(task, user?.id, isAdmin);
-  const subtasksDone = subtasks.filter(s => s.done).length;
+  const subtasksDone = subtasks.filter((s) => s.done).length;
 
   // Who to tell when something happens on this task.
   const notifyTeam = (type: string, title: string, extraIds: string[] = []) => {
     if (!task) return;
-    const ids = [...new Set([...peopleToNotify(task, user?.id), ...extraIds.filter(id => id !== user?.id)])];
-    ids.forEach(id => notifyUser({ user_id: id, type, title, body: task.title, link: `/tasks?task=${taskId}` }));
+    const ids = [
+      ...new Set([...peopleToNotify(task, user?.id), ...extraIds.filter((id) => id !== user?.id)]),
+    ];
+    ids.forEach((id) =>
+      notifyUser({ user_id: id, type, title, body: task.title, link: `/tasks?task=${taskId}` }),
+    );
   };
 
-  async function setStatus(status: string, waiting?: { reason: string; followUpOn: string }, note?: string) {
+  async function setStatus(
+    status: string,
+    waiting?: { reason: string; followUpOn: string },
+    note?: string,
+  ) {
     const patch: any = { status };
     if (status === "done") patch.outcome = note;
     if (status === "cancelled") patch.cancel_reason = note;
@@ -76,17 +91,30 @@ export function useTaskWorkspace(taskId: string) {
   async function postUpdate(done: string, next: string) {
     if (!user) return false;
     const { error } = await supabase.from("task_comments").insert({
-      task_id: taskId, author_id: user.id, kind: "update", body: done.trim(), next_action: next.trim() || null,
+      task_id: taskId,
+      author_id: user.id,
+      kind: "update",
+      body: done.trim(),
+      next_action: next.trim() || null,
     } as any);
-    if (error) { toast.error(error.message); return false; }
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
     notifyTeam("task_update", "Progress update on a task");
     load();
     return true;
   }
 
   async function takeOver(reason: string) {
-    const { error } = await supabase.rpc("take_over_task" as any, { _task_id: taskId, _reason: reason } as any);
-    if (error) { toast.error(error.message); return false; }
+    const { error } = await supabase.rpc(
+      "take_over_task" as any,
+      { _task_id: taskId, _reason: reason } as any,
+    );
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
     toast.success("The task is now yours");
     load();
     return true;
@@ -94,21 +122,32 @@ export function useTaskWorkspace(taskId: string) {
 
   async function addSubtask(title: string, due?: string, owner?: string) {
     if (!title.trim() || !user) return false;
-    const { error } = await supabase.from("task_subtasks").insert({ task_id: taskId, title: title.trim(), created_by: user.id, due_date: due || null, assigned_to: owner || task?.assigned_to || user.id });
-    if (error) { toast.error(error.message); return false; }
+    const { error } = await supabase.from("task_subtasks").insert({
+      task_id: taskId,
+      title: title.trim(),
+      created_by: user.id,
+      due_date: due || null,
+      assigned_to: owner || task?.assigned_to || user.id,
+    });
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
     load();
     return true;
   }
 
   async function toggleSubtask(s: any) {
     const { error } = await supabase.from("task_subtasks").update({ done: !s.done }).eq("id", s.id);
-    if (error) toast.error(error.message); else load();
+    if (error) toast.error(error.message);
+    else load();
   }
 
   async function removeSubtask(s: any) {
     if (!confirm(`Remove "${s.title}"?`)) return;
     const { error } = await supabase.from("task_subtasks").delete().eq("id", s.id);
-    if (error) toast.error(error.message); else load();
+    if (error) toast.error(error.message);
+    else load();
   }
 
   // A comment, or a request for help to whoever gave the task. When the giver (or
@@ -118,9 +157,16 @@ export function useTaskWorkspace(taskId: string) {
     if (!text || !user) return false;
     const kind = needHelp ? "report" : task?.needs_guidance && isSupervisor ? "guidance" : "note";
     const { error } = await supabase.from("task_comments").insert({
-      task_id: taskId, author_id: user.id, body: text, kind, ask_guidance: needHelp,
+      task_id: taskId,
+      author_id: user.id,
+      body: text,
+      kind,
+      ask_guidance: needHelp,
     });
-    if (error) { toast.error(error.message); return false; }
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
     notifyTeam(`task_${kind}`, needHelp ? "Help needed on a task" : "New comment on a task");
     load();
     return true;
@@ -129,7 +175,8 @@ export function useTaskWorkspace(taskId: string) {
   async function removeUpdate(id: string) {
     if (!confirm("Delete this comment?")) return;
     const { error } = await supabase.from("task_comments").delete().eq("id", id);
-    if (error) toast.error(error.message); else load();
+    if (error) toast.error(error.message);
+    else load();
   }
 
   async function uploadOutput(file: File) {
@@ -137,9 +184,16 @@ export function useTaskWorkspace(taskId: string) {
     setBusy(true);
     const path = `${taskId}/${Date.now()}-${safeFileName(file.name)}`;
     const { error: upErr } = await supabase.storage.from(OUTPUT_BUCKET).upload(path, file);
-    if (upErr) { setBusy(false); toast.error(upErr.message); return false; }
+    if (upErr) {
+      setBusy(false);
+      toast.error(upErr.message);
+      return false;
+    }
     const { error } = await supabase.from("task_outputs").insert({
-      task_id: taskId, file_path: path, file_name: file.name, uploaded_by: user.id,
+      task_id: taskId,
+      file_path: path,
+      file_name: file.name,
+      uploaded_by: user.id,
     });
     setBusy(false);
     if (error) {
@@ -163,10 +217,31 @@ export function useTaskWorkspace(taskId: string) {
   const openOutput = (o: any) => openStoredFile(OUTPUT_BUCKET, o.file_path, 300);
 
   return {
-    user, isAdmin, task, subtasks, updates, outputs, loading, missingSetup, busy,
-    isLead, isSupervisor, subtasksDone, nameOf,
-    setStatus, postUpdate, takeOver, staff, addSubtask, toggleSubtask, removeSubtask,
-    postComment, removeUpdate, uploadOutput, removeOutput, openOutput,
+    user,
+    isAdmin,
+    task,
+    subtasks,
+    updates,
+    outputs,
+    loading,
+    missingSetup,
+    busy,
+    isLead,
+    isSupervisor,
+    subtasksDone,
+    nameOf,
+    setStatus,
+    postUpdate,
+    takeOver,
+    staff,
+    addSubtask,
+    toggleSubtask,
+    removeSubtask,
+    postComment,
+    removeUpdate,
+    uploadOutput,
+    removeOutput,
+    openOutput,
   };
 }
 

@@ -12,9 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as McpRouteImport } from './routes/mcp'
-import { Route as Char91DotmcpChar93ListToolsRouteImport } from './routes/[.mcp]/list-tools'
-import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AuthedAccountsRouteImport } from './routes/_authed/accounts'
 import { Route as AuthedActivityRouteImport } from './routes/_authed/activity'
 import { Route as AuthedAdvisoryRouteImport } from './routes/_authed/advisory'
@@ -35,15 +32,15 @@ import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedTasksRouteImport } from './routes/_authed/tasks'
 import { Route as AuthedTaxRouteImport } from './routes/_authed/tax'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
-import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
-import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[.mcp]/invoke-tool/$tool'
 import { Route as AuthedAccountsIdRouteImport } from './routes/_authed/accounts.$id'
+import { Route as AuthedAccountsQuickbooksRouteImport } from './routes/_authed/accounts.quickbooks'
 import { Route as AuthedAuditIdRouteImport } from './routes/_authed/audit.$id'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
 import { Route as AuthedClientsIdRouteImport } from './routes/_authed/clients/$id'
 import { Route as AuthedHrIdRouteImport } from './routes/_authed/hr.$id'
 import { Route as AuthedTaxTypeRouteImport } from './routes/_authed/tax.$type'
 import { Route as AuthedTeamIdRouteImport } from './routes/_authed/team.$id'
+import { Route as ApiIntegrationsQboCallbackRouteImport } from './routes/api/integrations/qbo/callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -59,23 +56,6 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const McpRoute = McpRouteImport.update({
-  id: '/mcp',
-  path: '/mcp',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const Char91DotmcpChar93ListToolsRoute =
-  Char91DotmcpChar93ListToolsRouteImport.update({
-    id: '/.mcp/list-tools',
-    path: '/.mcp/list-tools',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const Char91DotwellKnownChar93OauthProtectedResourceRoute =
-  Char91DotwellKnownChar93OauthProtectedResourceRouteImport.update({
-    id: '/.well-known/oauth-protected-resource',
-    path: '/.well-known/oauth-protected-resource',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const AuthedAccountsRoute = AuthedAccountsRouteImport.update({
   id: '/accounts',
   path: '/accounts',
@@ -178,22 +158,17 @@ const AuthedTeamRoute = AuthedTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => AuthedRoute,
 } as any)
-const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
-  id: '/.lovable/oauth/consent',
-  path: '/.lovable/oauth/consent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const Char91DotmcpChar93InvokeToolToolRoute =
-  Char91DotmcpChar93InvokeToolToolRouteImport.update({
-    id: '/.mcp/invoke-tool/$tool',
-    path: '/.mcp/invoke-tool/$tool',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const AuthedAccountsIdRoute = AuthedAccountsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => AuthedAccountsRoute,
 } as any)
+const AuthedAccountsQuickbooksRoute =
+  AuthedAccountsQuickbooksRouteImport.update({
+    id: '/quickbooks',
+    path: '/quickbooks',
+    getParentRoute: () => AuthedAccountsRoute,
+  } as any)
 const AuthedAuditIdRoute = AuthedAuditIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -224,13 +199,16 @@ const AuthedTeamIdRoute = AuthedTeamIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AuthedTeamRoute,
 } as any)
+const ApiIntegrationsQboCallbackRoute =
+  ApiIntegrationsQboCallbackRouteImport.update({
+    id: '/api/integrations/qbo/callback',
+    path: '/api/integrations/qbo/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/accounts': typeof AuthedAccountsRouteWithChildren
   '/activity': typeof AuthedActivityRoute
   '/advisory': typeof AuthedAdvisoryRoute
@@ -251,22 +229,19 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof AuthedTasksRoute
   '/tax': typeof AuthedTaxRouteWithChildren
   '/team': typeof AuthedTeamRouteWithChildren
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
+  '/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/audit/$id': typeof AuthedAuditIdRoute
   '/clients/$id': typeof AuthedClientsIdRoute
   '/hr/$id': typeof AuthedHrIdRoute
   '/tax/$type': typeof AuthedTaxTypeRoute
   '/team/$id': typeof AuthedTeamIdRoute
   '/clients/': typeof AuthedClientsIndexRoute
+  '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/accounts': typeof AuthedAccountsRouteWithChildren
   '/activity': typeof AuthedActivityRoute
   '/advisory': typeof AuthedAdvisoryRoute
@@ -287,24 +262,21 @@ export interface FileRoutesByTo {
   '/tasks': typeof AuthedTasksRoute
   '/tax': typeof AuthedTaxRouteWithChildren
   '/team': typeof AuthedTeamRouteWithChildren
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
+  '/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/audit/$id': typeof AuthedAuditIdRoute
   '/clients/$id': typeof AuthedClientsIdRoute
   '/hr/$id': typeof AuthedHrIdRoute
   '/tax/$type': typeof AuthedTaxTypeRoute
   '/team/$id': typeof AuthedTeamIdRoute
   '/clients': typeof AuthedClientsIndexRoute
+  '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/_authed/accounts': typeof AuthedAccountsRouteWithChildren
   '/_authed/activity': typeof AuthedActivityRoute
   '/_authed/advisory': typeof AuthedAdvisoryRoute
@@ -325,24 +297,21 @@ export interface FileRoutesById {
   '/_authed/tasks': typeof AuthedTasksRoute
   '/_authed/tax': typeof AuthedTaxRouteWithChildren
   '/_authed/team': typeof AuthedTeamRouteWithChildren
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/_authed/accounts/$id': typeof AuthedAccountsIdRoute
+  '/_authed/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/_authed/audit/$id': typeof AuthedAuditIdRoute
   '/_authed/clients/$id': typeof AuthedClientsIdRoute
   '/_authed/hr/$id': typeof AuthedHrIdRoute
   '/_authed/tax/$type': typeof AuthedTaxTypeRoute
   '/_authed/team/$id': typeof AuthedTeamIdRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
+  '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/login'
-    | '/mcp'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/accounts'
     | '/activity'
     | '/advisory'
@@ -363,22 +332,19 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/tax'
     | '/team'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/accounts/$id'
+    | '/accounts/quickbooks'
     | '/audit/$id'
     | '/clients/$id'
     | '/hr/$id'
     | '/tax/$type'
     | '/team/$id'
     | '/clients/'
+    | '/api/integrations/qbo/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
-    | '/mcp'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/accounts'
     | '/activity'
     | '/advisory'
@@ -399,23 +365,20 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/tax'
     | '/team'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/accounts/$id'
+    | '/accounts/quickbooks'
     | '/audit/$id'
     | '/clients/$id'
     | '/hr/$id'
     | '/tax/$type'
     | '/team/$id'
     | '/clients'
+    | '/api/integrations/qbo/callback'
   id:
     | '__root__'
     | '/'
     | '/_authed'
     | '/login'
-    | '/mcp'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/_authed/accounts'
     | '/_authed/activity'
     | '/_authed/advisory'
@@ -436,26 +399,22 @@ export interface FileRouteTypes {
     | '/_authed/tasks'
     | '/_authed/tax'
     | '/_authed/team'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/_authed/accounts/$id'
+    | '/_authed/accounts/quickbooks'
     | '/_authed/audit/$id'
     | '/_authed/clients/$id'
     | '/_authed/hr/$id'
     | '/_authed/tax/$type'
     | '/_authed/team/$id'
     | '/_authed/clients/'
+    | '/api/integrations/qbo/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthedRoute: typeof AuthedRouteWithChildren
   LoginRoute: typeof LoginRoute
-  McpRoute: typeof McpRoute
-  Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
-  Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
-  DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
-  Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
+  ApiIntegrationsQboCallbackRoute: typeof ApiIntegrationsQboCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -479,27 +438,6 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/mcp': {
-      id: '/mcp'
-      path: '/mcp'
-      fullPath: '/mcp'
-      preLoaderRoute: typeof McpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.mcp/list-tools': {
-      id: '/.mcp/list-tools'
-      path: '/.mcp/list-tools'
-      fullPath: '/.mcp/list-tools'
-      preLoaderRoute: typeof Char91DotmcpChar93ListToolsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.well-known/oauth-protected-resource': {
-      id: '/.well-known/oauth-protected-resource'
-      path: '/.well-known/oauth-protected-resource'
-      fullPath: '/.well-known/oauth-protected-resource'
-      preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authed/accounts': {
@@ -642,25 +580,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedTeamRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/.lovable/oauth/consent': {
-      id: '/.lovable/oauth/consent'
-      path: '/.lovable/oauth/consent'
-      fullPath: '/.lovable/oauth/consent'
-      preLoaderRoute: typeof DotlovableOauthConsentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.mcp/invoke-tool/$tool': {
-      id: '/.mcp/invoke-tool/$tool'
-      path: '/.mcp/invoke-tool/$tool'
-      fullPath: '/.mcp/invoke-tool/$tool'
-      preLoaderRoute: typeof Char91DotmcpChar93InvokeToolToolRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_authed/accounts/$id': {
       id: '/_authed/accounts/$id'
       path: '/$id'
       fullPath: '/accounts/$id'
       preLoaderRoute: typeof AuthedAccountsIdRouteImport
+      parentRoute: typeof AuthedAccountsRoute
+    }
+    '/_authed/accounts/quickbooks': {
+      id: '/_authed/accounts/quickbooks'
+      path: '/quickbooks'
+      fullPath: '/accounts/quickbooks'
+      preLoaderRoute: typeof AuthedAccountsQuickbooksRouteImport
       parentRoute: typeof AuthedAccountsRoute
     }
     '/_authed/audit/$id': {
@@ -705,15 +636,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedTeamIdRouteImport
       parentRoute: typeof AuthedTeamRoute
     }
+    '/api/integrations/qbo/callback': {
+      id: '/api/integrations/qbo/callback'
+      path: '/api/integrations/qbo/callback'
+      fullPath: '/api/integrations/qbo/callback'
+      preLoaderRoute: typeof ApiIntegrationsQboCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 interface AuthedAccountsRouteChildren {
   AuthedAccountsIdRoute: typeof AuthedAccountsIdRoute
+  AuthedAccountsQuickbooksRoute: typeof AuthedAccountsQuickbooksRoute
 }
 
 const AuthedAccountsRouteChildren: AuthedAccountsRouteChildren = {
   AuthedAccountsIdRoute: AuthedAccountsIdRoute,
+  AuthedAccountsQuickbooksRoute: AuthedAccountsQuickbooksRoute,
 }
 
 const AuthedAccountsRouteWithChildren = AuthedAccountsRoute._addFileChildren(
@@ -826,12 +766,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthedRoute: AuthedRouteWithChildren,
   LoginRoute: LoginRoute,
-  McpRoute: McpRoute,
-  Char91DotmcpChar93ListToolsRoute: Char91DotmcpChar93ListToolsRoute,
-  Char91DotwellKnownChar93OauthProtectedResourceRoute:
-    Char91DotwellKnownChar93OauthProtectedResourceRoute,
-  DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
-  Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
+  ApiIntegrationsQboCallbackRoute: ApiIntegrationsQboCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

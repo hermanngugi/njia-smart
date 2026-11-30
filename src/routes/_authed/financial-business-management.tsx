@@ -5,7 +5,11 @@ export const Route = createFileRoute("/_authed/financial-business-management")({
   head: () => ({
     meta: [
       { title: "Financial Business Management | G.K Nahashon & Company" },
-      { name: "description", content: "Financial business management engagements — clients, work in progress, billing and documentation." },
+      {
+        name: "description",
+        content:
+          "Financial business management engagements — clients, work in progress, billing and documentation.",
+      },
     ],
   }),
   component: () => (

@@ -1,8 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
-  credentialBundle, exchangeQboAuthorizationCode, getQboConfig, hashOAuthState,
-  QBO_REQUESTED_SCOPES, revokeQboTokens, storeQboCredentials, tokenExpiryDates,
+  credentialBundle,
+  exchangeQboAuthorizationCode,
+  getQboConfig,
+  hashOAuthState,
+  QBO_REQUESTED_SCOPES,
+  revokeQboTokens,
+  storeQboCredentials,
+  tokenExpiryDates,
 } from "@/lib/integrations/qbo.server";
 import { assertCompanyAccess } from "@/lib/integrations/qbo.company.server";
 
@@ -11,7 +17,11 @@ const adminDb = supabaseAdmin as any;
 function callbackError(message: string, status = 400) {
   return new Response(message, {
     status,
-    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
   });
 }
 
@@ -49,14 +59,21 @@ export const Route = createFileRoute("/api/integrations/qbo/callback")({
         if (!state) return callbackError("QuickBooks authorisation state is missing.");
 
         let config: ReturnType<typeof getQboConfig>;
-        try { config = getQboConfig(); } catch { return callbackError("QuickBooks configuration is incomplete.", 503); }
+        try {
+          config = getQboConfig();
+        } catch {
+          return callbackError("QuickBooks configuration is incomplete.", 503);
+        }
 
         const authorizationState = await consumeAuthorizationState(state, config.environment);
         if (!authorizationState?.initiated_by) {
-          return callbackError("This QuickBooks authorisation request is invalid, expired or already used.");
+          return callbackError(
+            "This QuickBooks authorisation request is invalid, expired or already used.",
+          );
         }
 
-        if (url.searchParams.get("error")) return Response.redirect(returnUrl(config.redirectUri, "denied"), 303);
+        if (url.searchParams.get("error"))
+          return Response.redirect(returnUrl(config.redirectUri, "denied"), 303);
 
         const code = url.searchParams.get("code") ?? "";
         const realmId = url.searchParams.get("realmId") ?? "";
@@ -64,8 +81,11 @@ export const Route = createFileRoute("/api/integrations/qbo/callback")({
           return Response.redirect(returnUrl(config.redirectUri, "invalid_response"), 303);
         }
 
-        try { await assertCompanyAccess(authorizationState.initiated_by, "manage"); }
-        catch { return Response.redirect(returnUrl(config.redirectUri, "permission_changed"), 303); }
+        try {
+          await assertCompanyAccess(authorizationState.initiated_by, "manage");
+        } catch {
+          return Response.redirect(returnUrl(config.redirectUri, "permission_changed"), 303);
+        }
 
         let integrationId: string | null = null;
         let createdNew = false;
@@ -73,9 +93,14 @@ export const Route = createFileRoute("/api/integrations/qbo/callback")({
 
         try {
           // One company connection per environment. Reconnecting the same company reuses its row.
-          const existing = await adminDb.from("client_integrations").select("id,external_account_id")
-            .is("client_id", null).eq("provider", "quickbooks_online").eq("environment", config.environment)
-            .neq("status", "disconnected").maybeSingle();
+          const existing = await adminDb
+            .from("client_integrations")
+            .select("id,external_account_id")
+            .is("client_id", null)
+            .eq("provider", "quickbooks_online")
+            .eq("environment", config.environment)
+            .neq("status", "disconnected")
+            .maybeSingle();
           if (existing.error) throw new Error("Could not check the existing connection.");
           if (existing.data && existing.data.external_account_id !== realmId) {
             return Response.redirect(returnUrl(config.redirectUri, "other_company_connected"), 303);
@@ -84,14 +109,27 @@ export const Route = createFileRoute("/api/integrations/qbo/callback")({
           if (existing.data) {
             integrationId = existing.data.id;
           } else {
-            const inserted = await adminDb.from("client_integrations").insert({
-              client_id: null, provider: "quickbooks_online", environment: config.environment,
-              external_account_id: realmId, status: "pending", scopes: [...QBO_REQUESTED_SCOPES],
-              metadata: { scope: "company" },
-              connected_by: authorizationState.initiated_by, created_by: authorizationState.initiated_by,
-            }).select("id").single();
+            const inserted = await adminDb
+              .from("client_integrations")
+              .insert({
+                client_id: null,
+                provider: "quickbooks_online",
+                environment: config.environment,
+                external_account_id: realmId,
+                status: "pending",
+                scopes: [...QBO_REQUESTED_SCOPES],
+                metadata: { scope: "company" },
+                connected_by: authorizationState.initiated_by,
+                created_by: authorizationState.initiated_by,
+              })
+              .select("id")
+              .single();
             if (inserted.error || !inserted.data?.id) {
-              if (inserted.error?.code === "23505") return Response.redirect(returnUrl(config.redirectUri, "other_company_connected"), 303);
+              if (inserted.error?.code === "23505")
+                return Response.redirect(
+                  returnUrl(config.redirectUri, "other_company_connected"),
+                  303,
+                );
               throw new Error("Could not create the QuickBooks connection record.");
             }
             integrationId = inserted.data.id;
@@ -112,11 +150,19 @@ export const Route = createFileRoute("/api/integrations/qbo/callback")({
           return Response.redirect(returnUrl(config.redirectUri, "connected"), 303);
         } catch (error) {
           // Never log authorization codes, tokens, secrets or raw provider payloads.
-          console.error("[QBO OAuth] Callback failed:", error instanceof Error ? error.name : "UnknownError");
+          console.error(
+            "[QBO OAuth] Callback failed:",
+            error instanceof Error ? error.name : "UnknownError",
+          );
           if (issuedTokens) {
-            try { await revokeQboTokens(config, credentialBundle(issuedTokens)); } catch { /* keep response generic */ }
+            try {
+              await revokeQboTokens(config, credentialBundle(issuedTokens));
+            } catch {
+              /* keep response generic */
+            }
           }
-          if (createdNew && integrationId) await adminDb.from("client_integrations").delete().eq("id", integrationId);
+          if (createdNew && integrationId)
+            await adminDb.from("client_integrations").delete().eq("id", integrationId);
           return Response.redirect(returnUrl(config.redirectUri, "error"), 303);
         }
       },

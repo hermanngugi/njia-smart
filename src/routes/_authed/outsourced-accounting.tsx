@@ -5,7 +5,11 @@ export const Route = createFileRoute("/_authed/outsourced-accounting")({
   head: () => ({
     meta: [
       { title: "Outsourced Accounting | G.K Nahashon & Company" },
-      { name: "description", content: "Outsourced accounting engagements — clients, work in progress, billing and documentation." },
+      {
+        name: "description",
+        content:
+          "Outsourced accounting engagements — clients, work in progress, billing and documentation.",
+      },
     ],
   }),
   component: () => (

@@ -33,10 +33,19 @@ export function clientMatches(c: ClientLike, query: string): boolean {
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return true;
   const haystack = [
-    c.company_name, c.first_name, c.last_name,
+    c.company_name,
+    c.first_name,
+    c.last_name,
     [c.first_name, c.last_name].filter(Boolean).join(" "),
-    c.kra_pin, c.id_number, c.reg_number, c.email, c.phone,
-  ].filter(Boolean).join(" ").toLowerCase();
+    c.kra_pin,
+    c.id_number,
+    c.reg_number,
+    c.email,
+    c.phone,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
   return tokens.every((t) => haystack.includes(t));
 }
 
