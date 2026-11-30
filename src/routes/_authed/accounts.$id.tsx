@@ -173,15 +173,13 @@ function InvoiceDetail() {
       }
       receipt_path = path;
     }
-    const { error } = await supabase
-      .from("payments")
-      .insert({
-        invoice_id: id,
-        client_id: inv.client_id,
-        ...newPay,
-        receipt_path,
-        recorded_by: user?.id,
-      });
+    const { error } = await supabase.from("payments").insert({
+      invoice_id: id,
+      client_id: inv.client_id,
+      ...newPay,
+      receipt_path,
+      recorded_by: user?.id,
+    });
     setUploading(false);
     if (error) toast.error(error.message);
     else {

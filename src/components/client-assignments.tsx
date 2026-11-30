@@ -66,17 +66,15 @@ export function ClientAssignments({
   // the client's currently open filings of those types.
   async function giveObligations(uid: string, types: string[], clientName?: string) {
     if (types.length === 0) return;
-    const { error } = await supabase
-      .from("client_obligation_assignees" as any)
-      .upsert(
-        types.map((t) => ({
-          client_id: clientId,
-          tax_type: t,
-          user_id: uid,
-          assigned_by: user?.id ?? null,
-        })) as any,
-        { onConflict: "client_id,tax_type,user_id", ignoreDuplicates: true },
-      );
+    const { error } = await supabase.from("client_obligation_assignees" as any).upsert(
+      types.map((t) => ({
+        client_id: clientId,
+        tax_type: t,
+        user_id: uid,
+        assigned_by: user?.id ?? null,
+      })) as any,
+      { onConflict: "client_id,tax_type,user_id", ignoreDuplicates: true },
+    );
     if (error) {
       toast.error(error.message);
       return;
@@ -95,17 +93,15 @@ export function ClientAssignments({
           .update({ assigned_to: uid } as any)
           .eq("id", r.id);
       } else if (r.assigned_to !== uid) {
-        await supabase
-          .from("tax_return_assignees" as any)
-          .upsert(
-            {
-              tax_return_id: r.id,
-              user_id: uid,
-              role: "Assigned obligation",
-              assigned_by: user?.id ?? null,
-            } as any,
-            { onConflict: "tax_return_id,user_id", ignoreDuplicates: true },
-          );
+        await supabase.from("tax_return_assignees" as any).upsert(
+          {
+            tax_return_id: r.id,
+            user_id: uid,
+            role: "Assigned obligation",
+            assigned_by: user?.id ?? null,
+          } as any,
+          { onConflict: "tax_return_id,user_id", ignoreDuplicates: true },
+        );
       }
     }
     if (uid !== user?.id) {

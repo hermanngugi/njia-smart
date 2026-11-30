@@ -122,15 +122,13 @@ export function useTaskWorkspace(taskId: string) {
 
   async function addSubtask(title: string, due?: string, owner?: string) {
     if (!title.trim() || !user) return false;
-    const { error } = await supabase
-      .from("task_subtasks")
-      .insert({
-        task_id: taskId,
-        title: title.trim(),
-        created_by: user.id,
-        due_date: due || null,
-        assigned_to: owner || task?.assigned_to || user.id,
-      });
+    const { error } = await supabase.from("task_subtasks").insert({
+      task_id: taskId,
+      title: title.trim(),
+      created_by: user.id,
+      due_date: due || null,
+      assigned_to: owner || task?.assigned_to || user.id,
+    });
     if (error) {
       toast.error(error.message);
       return false;

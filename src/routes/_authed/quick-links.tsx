@@ -92,12 +92,10 @@ function QuickLinks() {
     };
     const { error } = form.id
       ? await db.from("quick_links").update(payload).eq("id", form.id)
-      : await db
-          .from("quick_links")
-          .insert({
-            ...payload,
-            sort_order: (links.reduce((m, l) => Math.max(m, l.sort_order), 0) || 0) + 10,
-          });
+      : await db.from("quick_links").insert({
+          ...payload,
+          sort_order: (links.reduce((m, l) => Math.max(m, l.sort_order), 0) || 0) + 10,
+        });
     setSaving(false);
     if (error) {
       toast.error(error.message);

@@ -71,14 +71,12 @@ export function TaxAssignees({
 
   async function add() {
     if (!userId) return;
-    const { error } = await supabase
-      .from("tax_return_assignees" as any)
-      .insert({
-        tax_return_id: taxReturnId,
-        user_id: userId,
-        role: role || null,
-        assigned_by: user?.id ?? null,
-      } as any);
+    const { error } = await supabase.from("tax_return_assignees" as any).insert({
+      tax_return_id: taxReturnId,
+      user_id: userId,
+      role: role || null,
+      assigned_by: user?.id ?? null,
+    } as any);
     if (error) toast.error(error.message);
     else {
       // notify the assignee

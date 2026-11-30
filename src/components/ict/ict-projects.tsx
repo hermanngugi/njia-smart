@@ -109,14 +109,12 @@ export function IctProjects() {
     e.preventDefault();
     if (!project || !step.title.trim()) return;
     const ok = await run(
-      db
-        .from("service_milestones")
-        .insert({
-          project_id: project.id,
-          title: step.title.trim(),
-          due_date: step.due_date || null,
-          assigned_to: step.assigned_to || project.owner_id || null,
-        }),
+      db.from("service_milestones").insert({
+        project_id: project.id,
+        title: step.title.trim(),
+        due_date: step.due_date || null,
+        assigned_to: step.assigned_to || project.owner_id || null,
+      }),
     );
     if (ok) setStep({ title: "", due_date: "", assigned_to: "" });
   }

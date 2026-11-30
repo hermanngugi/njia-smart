@@ -241,16 +241,14 @@ function AdvisoryPage() {
     }
 
     if (template.activities.length) {
-      const { error: activityError } = await supabase
-        .from("advisory_milestones")
-        .insert(
-          template.activities.map((title) => ({
-            project_id: data.id,
-            title,
-            done: false,
-            stage: null,
-          })),
-        );
+      const { error: activityError } = await supabase.from("advisory_milestones").insert(
+        template.activities.map((title) => ({
+          project_id: data.id,
+          title,
+          done: false,
+          stage: null,
+        })),
+      );
       if (activityError)
         toast.error(
           `Case created, but starter activities could not be added: ${activityError.message}`,

@@ -192,15 +192,13 @@ function TasksPage() {
     const taskId: string = form.id || crypto.randomUUID();
     const { error } = form.id
       ? await supabase.from("tasks").update(payload).eq("id", taskId)
-      : await supabase
-          .from("tasks")
-          .insert({
-            ...payload,
-            id: taskId,
-            created_by: user?.id,
-            engagement_id: engagementId ?? null,
-            ...(engagementId ? { client_id: engagement?.client_id ?? null } : {}),
-          });
+      : await supabase.from("tasks").insert({
+          ...payload,
+          id: taskId,
+          created_by: user?.id,
+          engagement_id: engagementId ?? null,
+          ...(engagementId ? { client_id: engagement?.client_id ?? null } : {}),
+        });
     setSaving(false);
     if (error) return toast.error(error.message);
     toast.success(form.id ? "Task updated" : "Task created");

@@ -28,14 +28,12 @@ export function AuditNotes({
 
   async function add() {
     if (!text.trim()) return;
-    const { error } = await supabase
-      .from("audit_review_notes")
-      .insert({
-        engagement_id: engagementId,
-        body: text.trim(),
-        author_id: user?.id,
-        stage: phase || null,
-      } as any);
+    const { error } = await supabase.from("audit_review_notes").insert({
+      engagement_id: engagementId,
+      body: text.trim(),
+      author_id: user?.id,
+      stage: phase || null,
+    } as any);
     if (error) toast.error(error.message);
     else {
       setText("");
