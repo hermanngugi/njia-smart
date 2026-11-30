@@ -82,7 +82,7 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
             )}
             {!canEditTax && (
               <div className="text-xs text-muted-foreground mt-0.5">
-                View only — only users with full Tax access can add or stop obligations.
+                View only — only admins and directors can add or stop obligations.
               </div>
             )}
           </div>

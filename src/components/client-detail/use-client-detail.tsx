@@ -8,9 +8,9 @@ import { TABS } from "./constants";
 
 export function useClientDetail(id: string, search: { tab?: string; obligation?: string }) {
   const navigate = useNavigate();
-  const { isAdmin, canCreate } = useAuth();
-  // Only full Tax access may add or stop a client's tax obligations (the database enforces the same).
-  const canEditTax = canCreate("tax");
+  const { isAdmin } = useAuth();
+  // Only directors and admins may add or stop a client's tax obligations (the database enforces the same).
+  const canEditTax = isAdmin;
   const [client, setClient] = useState<any>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>(
     (TABS as readonly string[]).includes(search.tab ?? "")
