@@ -4,10 +4,19 @@
 export const OFFLINE_CONFIG = {
   /**
    * Tables that are NEVER stored on the device and never queued offline
-   * (salary, bank, national ID, payslips). Their pages simply need internet.
+   * (salary, bank, national ID, payslips, performance records). Their pages simply need internet.
    * Remove a name to make that data available offline too.
    */
-  excludeTables: ["hr_employment", "payslips", "hr_documents", "documents"] as string[],
+  excludeTables: [
+    "hr_employment",
+    "payslips",
+    "hr_documents",
+    "documents",
+    // Performance records: kept off the device, and verification needs the server.
+    "work_logs",
+    "work_targets",
+    "daily_summaries",
+  ] as string[],
 
   /** Columns stripped from cached copies (never written to the device). */
   redactColumns: { clients: ["portal_password_hash"] } as Record<string, string[]>,
