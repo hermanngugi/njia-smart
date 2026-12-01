@@ -6,7 +6,7 @@ import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { DailySummary } from "@/components/work/daily-summary";
 import { MyLog } from "@/components/work/my-log";
 import { ReviewQueue } from "@/components/work/review-queue";
-import { TeamWork } from "@/components/work/team-work";
+import { Targets } from "@/components/work/targets";
 import {
   all,
   db,
@@ -14,7 +14,6 @@ import {
   monthRange,
   nairobiToday,
   type Person,
-  type Summary,
   type Target,
   type WorkLog,
 } from "@/components/work/shared";
@@ -22,13 +21,12 @@ import { useWorkTypes } from "@/components/work/work-types";
 
 export const Route = createFileRoute("/_authed/work")({ component: WorkPage });
 
-type Tab = "log" | "summary" | "review" | "team";
+type Tab = "log" | "summary" | "review" | "targets";
 const EMPTY = {
   month: "",
   logs: [] as WorkLog[],
   pending: [] as WorkLog[],
   targets: [] as Target[],
-  summaries: [] as Summary[],
   people: [] as Person[],
 };
 
@@ -47,7 +45,7 @@ function WorkPage() {
     const run = ++latest.current;
     const [first, last] = monthRange(month);
     try {
-      const [logs, pending, targets, summaries, people] = await Promise.all([
+      const [logs, pending, targets, people] = await Promise.all([
         all<WorkLog>(() =>
           db
             .from("work_logs")
@@ -70,23 +68,12 @@ function WorkPage() {
           : [],
         all<Target>(() => db.from("work_targets").select("*").eq("period", first).order("id")),
         isAdmin
-          ? all<Summary>(() =>
-              db
-                .from("daily_summaries")
-                .select("*")
-                .gte("summary_date", first)
-                .lte("summary_date", last)
-                .order("summary_date", { ascending: false })
-                .order("user_id"),
-            )
-          : [],
-        isAdmin
           ? all<Person>(() =>
               db.from("profiles").select("id, full_name").order("full_name").order("id"),
             )
           : [],
       ]);
-      if (run === latest.current) setData({ month, logs, pending, targets, summaries, people });
+      if (run === latest.current) setData({ month, logs, pending, targets, people });
     } catch (e) {
       if (run === latest.current) toast.error((e as Error).message);
     }
@@ -94,7 +81,7 @@ function WorkPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  useLiveRefresh(["work_logs", "work_targets", "daily_summaries"], load);
+  useLiveRefresh(["work_logs", "work_targets"], load);
 
   if (!user) return null;
   // Never show one month's records under another month's heading while loading.
@@ -108,7 +95,7 @@ function WorkPage() {
     ...(isAdmin
       ? ([
           ["review", `Review (${data.pending.length})`],
-          ["team", "Team"],
+          ["targets", "Targets"],
         ] as [Tab, string][])
       : []),
   ];
@@ -166,12 +153,11 @@ function WorkPage() {
           reload={load}
         />
       )}
-      {tab === "team" && isAdmin && (
-        <TeamWork
+      {tab === "targets" && isAdmin && (
+        <Targets
           people={data.people}
           logs={logs}
           targets={targets}
-          summaries={current ? data.summaries : []}
           month={month}
           isDirector={isDirector}
           reload={load}

@@ -1,24 +1,21 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { SummaryItem } from "./daily-summary";
-import { TargetBar } from "./entry";
 import {
   BUTTON,
   CARD,
   db,
   FIELD,
+  progressOf,
   type Person,
-  type Summary,
   type Target,
   type WorkLog,
 } from "./shared";
 
-/** Director / Admin view of the month: targets, verified work and summaries. */
-export function TeamWork({
+/** Monthly targets. Directors set them; Admins can read them. */
+export function Targets({
   people,
   logs,
   targets,
-  summaries,
   month,
   isDirector,
   reload,
@@ -26,7 +23,6 @@ export function TeamWork({
   people: Person[];
   logs: WorkLog[];
   targets: Target[];
-  summaries: Summary[];
   month: string;
   isDirector: boolean;
   reload: () => void;
@@ -107,50 +103,49 @@ export function TeamWork({
         </form>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 items-start">
-        {people.map((p) => {
-          const theirs = logs.filter((l) => l.user_id === p.id);
-          const goals = targets.filter((t) => t.user_id === p.id);
-          const count = (s: WorkLog["status"]) => theirs.filter((l) => l.status === s).length;
-          return (
-            <section key={p.id} className={`${CARD} space-y-2`}>
-              <h3 className="font-semibold text-sm">{p.full_name}</h3>
-              <p className="text-xs text-muted-foreground">
-                Entries: {count("approved")} verified · {count("submitted")} waiting ·{" "}
-                {count("returned")} returned
-              </p>
-              {goals.map((t) => (
-                <div key={t.id}>
-                  <TargetBar target={t} logs={theirs} />
-                  {isDirector && (
-                    <button
-                      className="text-xs text-destructive hover:underline"
-                      onClick={() => removeTarget(t)}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              ))}
-            </section>
-          );
-        })}
-      </div>
-
-      <section className={CARD}>
-        <h2 className="font-semibold text-sm">Daily summaries ({summaries.length})</h2>
-        {summaries.length === 0 && (
-          <p className="text-sm text-muted-foreground py-3">None this month.</p>
+      <section className={`${CARD} overflow-x-auto`}>
+        {targets.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No targets for this month.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="text-xs text-muted-foreground border-b">
+              <tr>
+                <th className="py-2 px-2 text-left">Person</th>
+                <th className="py-2 px-2 text-left">Target</th>
+                <th className="py-2 px-2 text-right">Verified</th>
+                <th className="py-2 px-2 text-right">Waiting</th>
+                {isDirector && <th />}
+              </tr>
+            </thead>
+            <tbody>
+              {[...targets]
+                .sort((a, b) => nameOf(a.user_id).localeCompare(nameOf(b.user_id)))
+                .map((t) => {
+                  const { verified, waiting } = progressOf(t.id, logs);
+                  return (
+                    <tr key={t.id} className="border-b last:border-0">
+                      <td className="py-2 px-2 whitespace-nowrap">{nameOf(t.user_id)}</td>
+                      <td className="py-2 px-2">{t.title}</td>
+                      <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+                        {verified}/{t.target_qty}
+                      </td>
+                      <td className="py-2 px-2 text-right tabular-nums">{waiting}</td>
+                      {isDirector && (
+                        <td className="py-2 px-2 text-right">
+                          <button
+                            className="text-xs text-destructive hover:underline"
+                            onClick={() => removeTarget(t)}
+                          >
+                            Remove
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
         )}
-        <ul className="divide-y">
-          {summaries.map((s) => (
-            <SummaryItem
-              key={`${s.user_id}-${s.summary_date}`}
-              summary={s}
-              who={nameOf(s.user_id)}
-            />
-          ))}
-        </ul>
       </section>
     </div>
   );
