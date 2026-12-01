@@ -311,7 +311,10 @@ function TasksPage() {
     (r) =>
       (person
         ? r.assigned_to === person
-        : view !== "mine" || r.assigned_to === user?.id || (!isClosed(r) && hasMyStep(r.id))) &&
+        : view !== "mine" ||
+          r.assigned_to === user?.id ||
+          collabTaskIds.has(r.id) ||
+          (!isClosed(r) && hasMyStep(r.id))) &&
       (!engagementId || r.engagement_id === engagementId) &&
       (!statusFilter || r.status === statusFilter) &&
       (!overdueFilter ||
@@ -344,6 +347,11 @@ function TasksPage() {
         </div>
         {!isClosed(t) && t.next_action && (
           <div className="text-[11px] max-w-md truncate">Next: {t.next_action}</div>
+        )}
+        {collabTaskIds.has(t.id) && t.assigned_to !== user?.id && (
+          <span className="mr-1 text-[10px] px-1.5 py-0.5 rounded border border-primary text-primary">
+            Collaborating
+          </span>
         )}
         {t.is_private && (
           <span className="mr-1 text-[10px] px-1.5 py-0.5 rounded border">Private</span>
