@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, X, Trash2, Plus, ChevronDown, ChevronUp } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
+import { ClientSelect } from "@/components/client-select";
 
 export const Route = createFileRoute("/_authed/calendar")({ component: CalendarPage });
 
@@ -477,20 +478,11 @@ function CalendarPage() {
                 />
               </div>
             </div>
-            <select
+            <ClientSelect
               value={dialog.data.client_id}
-              onChange={(e) =>
-                setDialog({ ...dialog, data: { ...dialog.data, client_id: e.target.value } })
-              }
-              className="w-full h-9 px-3 rounded-md border bg-background text-sm"
-            >
-              <option value="">— No client —</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.company_name}
-                </option>
-              ))}
-            </select>
+              onChange={(id) => setDialog({ ...dialog, data: { ...dialog.data, client_id: id } })}
+              emptyLabel="— No client —"
+            />
             <select
               value={dialog.data.assigned_to}
               onChange={(e) =>

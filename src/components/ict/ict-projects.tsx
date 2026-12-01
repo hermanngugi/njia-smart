@@ -8,6 +8,7 @@ import { notifyUser } from "@/lib/notify";
 import { formatDate } from "@/lib/format";
 import { ModalForm } from "@/components/modal-form";
 import { CompletionInvoiceDialog } from "@/components/completion-invoice-dialog";
+import { ClientSelect } from "@/components/client-select";
 
 const EMPTY = { id: "", client_id: "", title: "", owner_id: "", due_date: "", description: "" };
 const FIELD = "w-full h-9 px-3 rounded-md border bg-background text-sm";
@@ -335,20 +336,12 @@ export function IctProjects() {
           onClose={() => setForm(null)}
           onSubmit={save}
         >
-          <select
-            required
+          <ClientSelect
             value={form.client_id}
-            onChange={(e) => setForm({ ...form, client_id: e.target.value })}
-            className={FIELD}
-            aria-label="Client"
-          >
-            <option value="">Choose a client</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.company_name}
-              </option>
-            ))}
-          </select>
+            onChange={(id) => setForm({ ...form, client_id: id })}
+            emptyLabel="Choose a client"
+            required
+          />
           <input
             required
             placeholder="Project title"

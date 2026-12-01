@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { formatDate } from "@/lib/format";
+import { ClientSelect } from "@/components/client-select";
 
 export const Route = createFileRoute("/_authed/advisory")({
   head: () => ({
@@ -529,18 +530,11 @@ function AdvisoryPage() {
             </div>
             <div>
               <label className="text-xs text-muted-foreground">Client</label>
-              <select
+              <ClientSelect
                 value={newCase.client_id}
-                onChange={(e) => setNewCase((v) => ({ ...v, client_id: e.target.value }))}
-                className="mt-1 w-full h-9 px-3 rounded-md border bg-background text-sm"
-              >
-                <option value="">Select client…</option>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.company_name}
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => setNewCase((v) => ({ ...v, client_id: id }))}
+                emptyLabel="Select client…"
+              />
             </div>
             <div>
               <label className="text-xs text-muted-foreground">Case / engagement title</label>
