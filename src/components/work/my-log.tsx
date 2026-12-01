@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Entry, TargetBar } from "./entry";
+import { WorkTypeSelect, type WorkType } from "./work-types";
 import {
   addDays,
   AREA,
@@ -20,6 +21,7 @@ const empty = () => ({
   details: "",
   quantity: "1",
   target_id: "",
+  work_type_id: "",
   evidence_url: "",
 });
 
@@ -27,12 +29,14 @@ const empty = () => ({
 export function MyLog({
   logs,
   targets,
+  types,
   month,
   userId,
   reload,
 }: {
   logs: WorkLog[];
   targets: Target[];
+  types: WorkType[];
   month: string;
   userId: string;
   reload: () => void;
@@ -52,6 +56,7 @@ export function MyLog({
     if (saving) return;
     const link = form.evidence_url.trim();
     if (!form.title.trim()) return toast.error("Say what you did.");
+    if (types.length && !form.work_type_id) return toast.error("Choose the type of work.");
     if (link && !/^https?:\/\//i.test(link))
       return toast.error("The link must start with http:// or https://");
     const row = {
@@ -61,6 +66,8 @@ export function MyLog({
       quantity: Number(form.quantity) || 1,
       target_id: choices.some((t) => t.id === form.target_id) ? form.target_id : null,
       evidence_url: link || null,
+      // Left out until the catalogue is available, so logging never depends on it.
+      ...(types.length ? { work_type_id: form.work_type_id || null } : {}),
     };
     setSaving(true);
     const { data, error } = form.id
@@ -94,6 +101,7 @@ export function MyLog({
       details: log.details ?? "",
       quantity: String(log.quantity),
       target_id: log.target_id ?? "",
+      work_type_id: log.work_type_id ?? "",
       evidence_url: log.evidence_url ?? "",
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -112,6 +120,16 @@ export function MyLog({
             onChange={(e) => set("title", e.target.value)}
           />
         </label>
+        {types.length > 0 && (
+          <div className="text-xs space-y-1">
+            <span>Type of work</span>
+            <WorkTypeSelect
+              types={types}
+              value={form.work_type_id}
+              onChange={(id) => set("work_type_id", id)}
+            />
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-xs space-y-1">
             <span>Date</span>
@@ -201,7 +219,12 @@ export function MyLog({
           )}
           <ul className="divide-y">
             {mine.map((l) => (
-              <Entry key={l.id} log={l} target={myTargets.find((t) => t.id === l.target_id)?.title}>
+              <Entry
+                key={l.id}
+                log={l}
+                type={types.find((t) => t.id === l.work_type_id)?.name}
+                target={myTargets.find((t) => t.id === l.target_id)?.title}
+              >
                 {l.status !== "approved" && (
                   <div className="flex gap-3 text-xs">
                     <button className="text-primary hover:underline" onClick={() => edit(l)}>

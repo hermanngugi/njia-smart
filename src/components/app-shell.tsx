@@ -28,6 +28,7 @@ import {
   X,
   ChevronDown,
   NotebookPen,
+  Gauge,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -43,7 +44,7 @@ import { OfflineIndicator } from "./offline-indicator";
 import { ThemeToggle } from "./theme-toggle";
 import { pendingChangeCount } from "@/lib/offline";
 
-type NavLink = { to: string; label: string; icon: LucideIcon };
+type NavLink = { to: string; label: string; icon: LucideIcon; adminOnly?: boolean };
 
 // Sidebar order is defined here, top to bottom. Who sees each entry is NOT
 // decided here — it comes from ROLE_ACCESS in @/lib/permissions (via
@@ -79,6 +80,7 @@ const NAV: { section: string; foldable?: boolean; links: NavLink[] }[] = [
     links: [
       { to: "/accounts", label: "Accounts", icon: Wallet },
       { to: "/hr", label: "HR & Employees", icon: Contact },
+      { to: "/performance", label: "Performance", icon: Gauge, adminOnly: true },
     ],
   },
   {
@@ -98,7 +100,7 @@ const isActivePath = (pathname: string, to: string) =>
   pathname === to || pathname.startsWith(to + "/");
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, roles, canView, signOut } = useAuth();
+  const { user, roles, isAdmin, canView, signOut } = useAuth();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false); // phone/tablet drawer
@@ -140,7 +142,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Only show a nav entry when the user actually has rights to that module —
   // no rights means no visibility, not just a blocked click-through.
-  const canSee = ({ to }: NavLink) => {
+  const canSee = ({ to, adminOnly }: NavLink) => {
+    if (adminOnly) return isAdmin;
     const moduleKey = NAV_MODULE_BY_PATH[to];
     return moduleKey ? canView(moduleKey) : true;
   };

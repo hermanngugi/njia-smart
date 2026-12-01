@@ -8,6 +8,7 @@ import { MyLog } from "@/components/work/my-log";
 import { ReviewQueue } from "@/components/work/review-queue";
 import { TeamWork } from "@/components/work/team-work";
 import {
+  all,
   db,
   FIELD,
   monthRange,
@@ -17,6 +18,7 @@ import {
   type Target,
   type WorkLog,
 } from "@/components/work/shared";
+import { useWorkTypes } from "@/components/work/work-types";
 
 export const Route = createFileRoute("/_authed/work")({ component: WorkPage });
 
@@ -30,17 +32,6 @@ const EMPTY = {
   people: [] as Person[],
 };
 
-/** Reads every row, a page at a time, so a busy month is never cut off. */
-async function all<T>(query: () => any): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await query().range(from, from + 999);
-    if (error) throw new Error(error.message);
-    rows.push(...data);
-    if (data.length < 1000) return rows;
-  }
-}
-
 function WorkPage() {
   const { user, isAdmin, roles } = useAuth();
   const isDirector = roles.includes("director");
@@ -48,6 +39,7 @@ function WorkPage() {
   const [month, setMonth] = useState(() => nairobiToday().slice(0, 7));
   const [data, setData] = useState(EMPTY);
   const latest = useRef(0);
+  const { types } = useWorkTypes();
 
   // The database decides what comes back: Directors and Admins get everyone's
   // records, other staff only their own.
@@ -152,7 +144,14 @@ function WorkPage() {
         ))}
       </div>
       {tab === "log" && (
-        <MyLog logs={logs} targets={targets} month={month} userId={user.id} reload={load} />
+        <MyLog
+          logs={logs}
+          targets={targets}
+          types={types}
+          month={month}
+          userId={user.id}
+          reload={load}
+        />
       )}
       {tab === "summary" && <DailySummary userId={user.id} />}
       {tab === "review" && isAdmin && (
@@ -160,6 +159,7 @@ function WorkPage() {
           pending={data.pending}
           verified={logs.filter((l) => l.status === "approved")}
           targets={targets}
+          types={types}
           nameOf={nameOf}
           userId={user.id}
           isDirector={isDirector}
