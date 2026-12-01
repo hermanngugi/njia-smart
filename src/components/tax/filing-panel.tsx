@@ -13,7 +13,15 @@ import { CompletionInvoiceDialog, LinkedInvoice } from "@/components/completion-
 import { openClientFile } from "@/lib/client-files";
 import { formatDateTime } from "@/lib/format";
 import { filingOpenDate, isFilingOpen } from "@/lib/tax-period";
-import { STATE_BADGE, STATE_LABEL, STEPS, dueText, shortDate, stateOf } from "./tax-model";
+import {
+  STATE_BADGE,
+  STATE_LABEL,
+  STEPS,
+  dueText,
+  shortDate,
+  stateOf,
+  statutoryDate,
+} from "./tax-model";
 
 const db = supabase as any;
 
@@ -197,8 +205,13 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
               {row ? (
                 <span className="flex flex-wrap items-center gap-2">
                   <span>
-                    Due {shortDate(row.due_date)} {row.due_date?.slice(0, 4)}
+                    Internal deadline {shortDate(row.due_date)} {row.due_date?.slice(0, 4)}
                   </span>
+                  {statutoryDate(row.due_date, policy) && (
+                    <span className="text-muted-foreground">
+                      · True deadline {shortDate(statutoryDate(row.due_date, policy))}
+                    </span>
+                  )}
                   {state && (
                     <span
                       className={`text-[11px] px-1.5 py-0.5 rounded-full ${STATE_BADGE[state]}`}

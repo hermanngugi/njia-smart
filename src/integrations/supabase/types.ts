@@ -3239,6 +3239,8 @@ export type Database = {
           due_day: number;
           label: string;
           sort_order: number;
+          statutory_day: number | null;
+          statutory_month: number | null;
           tax_type: string;
           updated_at: string;
           updated_by: string | null;
@@ -3249,6 +3251,8 @@ export type Database = {
           due_day?: number;
           label: string;
           sort_order?: number;
+          statutory_day?: number | null;
+          statutory_month?: number | null;
           tax_type: string;
           updated_at?: string;
           updated_by?: string | null;
@@ -3259,6 +3263,8 @@ export type Database = {
           due_day?: number;
           label?: string;
           sort_order?: number;
+          statutory_day?: number | null;
+          statutory_month?: number | null;
           tax_type?: string;
           updated_at?: string;
           updated_by?: string | null;

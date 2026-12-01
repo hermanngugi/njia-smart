@@ -10,6 +10,7 @@ import {
   dueText,
   initials,
   shortDate,
+  statutoryDate,
   stateOf,
   stepsDone,
   type FilingState,
@@ -429,6 +430,14 @@ export function Queue({
                           >
                             {dueText(i.row)}
                           </span>
+                          {statutoryDate(i.row.due_date, i.policy) && (
+                            <span
+                              className="hidden sm:inline text-[11px] text-muted-foreground whitespace-nowrap"
+                              title="True (KRA / agency) deadline"
+                            >
+                              KRA {shortDate(statutoryDate(i.row.due_date, i.policy))}
+                            </span>
+                          )}
                           <span
                             className={`text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}
                             title={`${done}/4 steps: ${STEPS.map((s, n) => `${s.label}${i.steps[n] ? " ✓" : ""}`).join(", ")}`}
@@ -461,10 +470,15 @@ export function Queue({
                                 key={i.id}
                                 onClick={() => onOpen(i.id)}
                                 className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs hover:shadow-sm ${CHIP[i.state]}`}
-                                title={`${i.policy.label}: ${STATE_LABEL[i.state]} · ${STAGES.find((s) => s.key === i.stage)!.label}${i.row.assigned_to ? ` · ${staffMap.get(i.row.assigned_to) ?? ""}` : " · no owner"}`}
+                                title={`${i.policy.label}: internal ${shortDate(i.row.due_date)}${statutoryDate(i.row.due_date, i.policy) ? `, true deadline ${shortDate(statutoryDate(i.row.due_date, i.policy))}` : ""} · ${STATE_LABEL[i.state]} · ${STAGES.find((s) => s.key === i.stage)!.label}${i.row.assigned_to ? ` · ${staffMap.get(i.row.assigned_to) ?? ""}` : " · no owner"}`}
                               >
                                 <span className="font-medium">{i.policy.label}</span>
                                 <span className="opacity-80">{shortDate(i.row.due_date)}</span>
+                                {statutoryDate(i.row.due_date, i.policy) && (
+                                  <span className="opacity-50">
+                                    / {shortDate(statutoryDate(i.row.due_date, i.policy))}
+                                  </span>
+                                )}
                                 {i.stage === "ready" && <span aria-label="Ready to close">✓</span>}
                                 {!uniform && ownerChip(i, true)}
                               </button>
