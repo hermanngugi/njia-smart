@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -9,6 +9,7 @@ import {
   daysFromToday,
   dueText,
   initials,
+  shortDate,
   stateOf,
   stepsDone,
   type FilingState,
@@ -17,9 +18,8 @@ import {
 import type { TaxData } from "./use-tax-data";
 
 const db = supabase as any;
-const CAP = 150;
 
-// Filings are worked in deadline order, then batch by tax type (one portal at a time).
+// A client appears once, in the section of its most urgent filing.
 const BUCKETS = [
   { key: "overdue", label: "Overdue", tone: "text-red-600" },
   { key: "week", label: "Due this week", tone: "text-amber-600" },
@@ -48,6 +48,16 @@ const STAGES = [
 ] as const;
 type StageKey = (typeof STAGES)[number]["key"];
 
+const CHIP: Record<FilingState, string> = {
+  overdue:
+    "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200",
+  due_soon:
+    "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200",
+  open: "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200",
+  not_open: "border-border bg-muted/50 text-muted-foreground",
+  filed: "border-emerald-300 bg-emerald-50 text-emerald-800",
+};
+
 function stageOf(row: any, hasReceipt: boolean): StageKey {
   if (hasReceipt) return "ready";
   if (row.prepared_at) return "prepared";
@@ -60,13 +70,9 @@ function bucketOf(row: any): BucketKey {
   if (d === null) return "later";
   if (d < 0) return "overdue";
   if (d <= 7) return "week";
-  const today = new Date(
-    `${new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10)}T00:00:00Z`,
-  );
-  const endOfMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0));
-  return Date.parse(`${row.due_date.slice(0, 10)}T00:00:00Z`) <= endOfMonth.getTime()
-    ? "month"
-    : "later";
+  const now = new Date(Date.now() + 3 * 3600000);
+  const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0);
+  return Date.parse(`${row.due_date.slice(0, 10)}T00:00:00Z`) <= end ? "month" : "later";
 }
 
 type Item = {
@@ -79,6 +85,11 @@ type Item = {
   steps: boolean[];
   bucket: BucketKey;
 };
+
+const RANK: Record<BucketKey, number> = { overdue: 0, week: 1, month: 2, later: 3 };
+const byDue = (a: Item, b: Item) =>
+  (a.row.due_date ?? "9999").localeCompare(b.row.due_date ?? "9999") ||
+  (a.client.company_name ?? "").localeCompare(b.client.company_name ?? "");
 
 export function Queue({
   data,
@@ -99,7 +110,7 @@ export function Queue({
   const [q, setQ] = useState("");
   const [stage, setStage] = useState<StageKey | "">("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
 
   const items = useMemo(() => {
@@ -125,66 +136,51 @@ export function Queue({
     return out;
   }, [policies, clientMap, obligations, current, receiptIds]);
 
+  const ownerOk = (i: Item) => {
+    const o = filters.owner;
+    if (!o) return true;
+    if (o === "me") return i.row.assigned_to === userId;
+    if (o === "none") return !i.row.assigned_to;
+    return i.row.assigned_to === o;
+  };
   const needle = q.trim().toLowerCase();
-  const visible = items.filter((i) => {
-    if (filters.type && i.row.return_type !== filters.type) return false;
-    if (stage && i.stage !== stage) return false;
-    if (filters.owner === "me" && i.row.assigned_to !== userId) return false;
-    if (filters.owner === "none" && i.row.assigned_to) return false;
-    if (
-      filters.owner &&
-      filters.owner !== "me" &&
-      filters.owner !== "none" &&
-      i.row.assigned_to !== filters.owner
-    )
-      return false;
-    if (needle && !(i.client.company_name ?? "").toLowerCase().includes(needle)) return false;
-    return true;
-  });
+  const scoped = items.filter(
+    (i) => ownerOk(i) && (!needle || (i.client.company_name ?? "").toLowerCase().includes(needle)),
+  );
+  const visible = scoped.filter(
+    (i) => (!filters.type || i.row.return_type === filters.type) && (!stage || i.stage === stage),
+  );
 
-  // Strip counts follow the type/owner/search filters but not the stage chip, so the chips stay clickable.
-  const stageCounts = useMemo(() => {
-    const c: Record<StageKey, number> = { awaiting: 0, received: 0, prepared: 0, ready: 0 };
-    for (const i of items) {
-      if (filters.type && i.row.return_type !== filters.type) continue;
-      if (filters.owner === "me" && i.row.assigned_to !== userId) continue;
-      if (filters.owner === "none" && i.row.assigned_to) continue;
-      if (
-        filters.owner &&
-        filters.owner !== "me" &&
-        filters.owner !== "none" &&
-        i.row.assigned_to !== filters.owner
-      )
-        continue;
-      c[i.stage]++;
+  const typeCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const i of scoped) m.set(i.row.return_type, (m.get(i.row.return_type) ?? 0) + 1);
+    return m;
+  }, [scoped]);
+
+  const summary = useMemo(() => {
+    const s = { overdue: 0, week: 0, awaiting: 0 };
+    for (const i of visible) {
+      if (i.bucket === "overdue") s.overdue++;
+      if (i.bucket === "week") s.week++;
+      if (i.stage === "awaiting") s.awaiting++;
     }
-    return c;
-  }, [items, filters.type, filters.owner, userId]);
+    return s;
+  }, [visible]);
 
-  const grouped = useMemo(() => {
-    const order = new Map<string, number>(policies.map((p: any, n: number) => [p.tax_type, n]));
-    return BUCKETS.map((b) => {
-      const inBucket = visible.filter((i) => i.bucket === b.key);
-      const byType = new Map<string, Item[]>();
-      for (const i of inBucket) {
-        const list = byType.get(i.row.return_type) ?? [];
-        list.push(i);
-        byType.set(i.row.return_type, list);
-      }
-      const groups = [...byType.entries()]
-        .sort((x, y) => (order.get(x[0]) ?? 99) - (order.get(y[0]) ?? 99))
-        .map(([type, list]) => ({
-          type,
-          label: list[0].policy.label as string,
-          items: list.sort(
-            (a, b2) =>
-              (a.row.due_date ?? "").localeCompare(b2.row.due_date ?? "") ||
-              (a.client.company_name ?? "").localeCompare(b2.client.company_name ?? ""),
-          ),
-        }));
-      return { ...b, count: inBucket.length, groups };
-    });
-  }, [visible, policies]);
+  const byType = !!filters.type;
+
+  // "All" view: one entry per client, filings ordered by deadline.
+  const clientsList = useMemo(() => {
+    const m = new Map<string, Item[]>();
+    for (const i of visible) m.set(i.client.id, [...(m.get(i.client.id) ?? []), i]);
+    return [...m.values()].map((list) => list.sort(byDue)).sort((a, b) => byDue(a[0], b[0]));
+  }, [visible]);
+
+  const sections = BUCKETS.map((b) => ({
+    ...b,
+    clients: clientsList.filter((l) => l[0].bucket === b.key),
+    filings: [...visible].filter((i) => i.bucket === b.key).sort(byDue),
+  }));
 
   const toggle = (ids: string[], on: boolean) =>
     setPicked((prev) => {
@@ -214,33 +210,46 @@ export function Queue({
     await reload();
   }
 
+  const mine = filters.owner === "me";
   const filtering = !!(filters.type || filters.owner || stage || q);
+  const isOpen = (key: BucketKey) => open[key] ?? key !== "later";
+
+  const ownerChip = (i: Item, small = false) => {
+    const owner = i.row.assigned_to ? staffMap.get(i.row.assigned_to) : null;
+    return (
+      <span
+        className={`${small ? "h-4 w-4 text-[8px]" : "h-6 w-6 text-[10px]"} rounded-full flex items-center justify-center shrink-0 ${owner ? "bg-primary/10 text-primary" : "border border-dashed text-muted-foreground"}`}
+        title={owner ? `Owner: ${owner}` : "No owner assigned"}
+      >
+        {owner ? initials(owner) : "?"}
+      </span>
+    );
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {BUCKETS.map((b) => {
-          const g = grouped.find((x) => x.key === b.key)!;
-          return (
-            <a
-              key={b.key}
-              href={`#bucket-${b.key}`}
-              className="rounded-lg border px-3 py-2 min-w-[120px] hover:bg-muted/60"
-            >
-              <div className={`text-xl font-semibold ${g.count ? b.tone : ""}`}>{g.count}</div>
-              <div className="text-xs text-muted-foreground">{b.label}</div>
-            </a>
-          );
-        })}
-        <div className="w-px bg-border mx-1" />
-        {STAGES.map((s) => (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Tax type">
+        {[
+          { key: "", label: "All", n: scoped.length },
+          ...policies
+            .filter((p: any) => typeCounts.has(p.tax_type))
+            .map((p: any) => ({
+              key: p.tax_type,
+              label: p.label,
+              n: typeCounts.get(p.tax_type) ?? 0,
+            })),
+        ].map((t) => (
           <button
-            key={s.key}
-            onClick={() => setStage(stage === s.key ? "" : s.key)}
-            className={`text-left rounded-lg border px-3 py-2 min-w-[120px] transition ${stage === s.key ? "ring-2 ring-primary" : "hover:bg-muted/60"}`}
+            key={t.key}
+            role="tab"
+            aria-selected={(filters.type ?? "") === t.key}
+            onClick={() => {
+              setFilters({ type: t.key || undefined });
+              setPicked(new Set());
+            }}
+            className={`px-3 py-1 rounded-full border text-sm ${(filters.type ?? "") === t.key ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted/60"}`}
           >
-            <div className="text-xl font-semibold">{stageCounts[s.key]}</div>
-            <div className="text-xs text-muted-foreground">{s.label}</div>
+            {t.label} <span className="opacity-70">{t.n}</span>
           </button>
         ))}
       </div>
@@ -252,34 +261,39 @@ export function Queue({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Find a client…"
-            className="h-9 w-56 pl-8 pr-3 rounded-md border bg-background text-sm"
+            className="h-9 w-52 pl-8 pr-3 rounded-md border bg-background text-sm"
           />
         </div>
-        <select
-          value={filters.type ?? ""}
-          onChange={(e) => setFilters({ type: e.target.value || undefined })}
-          className="h-9 px-3 rounded-md border bg-background text-sm"
-          aria-label="Tax type"
+        <button
+          onClick={() => setFilters({ owner: mine ? undefined : "me" })}
+          className={`h-9 px-3 rounded-md border text-sm ${mine ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted/60"}`}
         >
-          <option value="">All tax types</option>
-          {policies.map((p: any) => (
-            <option key={p.tax_type} value={p.tax_type}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+          My filings
+        </button>
         <select
-          value={filters.owner ?? ""}
+          value={filters.owner && filters.owner !== "me" ? filters.owner : ""}
           onChange={(e) => setFilters({ owner: e.target.value || undefined })}
           className="h-9 px-3 rounded-md border bg-background text-sm"
           aria-label="Owner"
         >
-          <option value="">Everyone</option>
-          <option value="me">My filings</option>
+          <option value="">Any owner</option>
           <option value="none">No owner</option>
           {staff.map((s: any) => (
             <option key={s.id} value={s.id}>
               {s.full_name || "Unnamed"}
+            </option>
+          ))}
+        </select>
+        <select
+          value={stage}
+          onChange={(e) => setStage(e.target.value as StageKey | "")}
+          className="h-9 px-3 rounded-md border bg-background text-sm"
+          aria-label="Stage"
+        >
+          <option value="">Any stage</option>
+          {STAGES.map((s) => (
+            <option key={s.key} value={s.key}>
+              {s.label}
             </option>
           ))}
         </select>
@@ -289,18 +303,32 @@ export function Queue({
               setFilters({ type: undefined, owner: undefined });
               setStage("");
               setQ("");
+              setPicked(new Set());
             }}
             className="text-xs text-primary hover:underline"
           >
             Clear filters
           </button>
         )}
-        <div className="ml-auto text-xs text-muted-foreground">
-          {visible.length} filing{visible.length === 1 ? "" : "s"}
-        </div>
       </div>
 
-      {canEdit && picked.size > 0 && (
+      <p className="text-sm text-muted-foreground">
+        <span className={summary.overdue ? "text-red-600 font-medium" : ""}>
+          {summary.overdue} overdue
+        </span>
+        {" · "}
+        <span className={summary.week ? "text-amber-600 font-medium" : ""}>
+          {summary.week} due this week
+        </span>
+        {" · "}
+        {summary.awaiting} awaiting documents
+        {" · "}
+        {byType
+          ? `${visible.length} filing${visible.length === 1 ? "" : "s"}`
+          : `${clientsList.length} client${clientsList.length === 1 ? "" : "s"}`}
+      </p>
+
+      {canEdit && byType && picked.size > 0 && (
         <div className="sticky top-2 z-30 flex flex-wrap items-center gap-2 rounded-lg border bg-card shadow px-3 py-2">
           <span className="text-sm font-medium">{picked.size} selected</span>
           <select
@@ -339,6 +367,12 @@ export function Queue({
           </button>
         </div>
       )}
+      {canEdit && !byType && visible.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Pick a tax type above to select several filings and assign them or mark documents received
+          in one go.
+        </p>
+      )}
 
       {data.loading && <div className="py-10 text-center text-muted-foreground">Loading…</div>}
       {!data.loading && visible.length === 0 && (
@@ -347,43 +381,31 @@ export function Queue({
         </div>
       )}
 
-      {grouped
-        .filter((b) => b.count > 0)
-        .map((b) => (
-          <section key={b.key} id={`bucket-${b.key}`} className="space-y-2 scroll-mt-4">
-            <h2 className={`text-sm font-semibold ${b.tone}`}>
-              {b.label} <span className="text-muted-foreground font-normal">· {b.count}</span>
-            </h2>
-            {b.groups.map((g) => {
-              const gk = `${b.key}:${g.type}`;
-              const list = expanded[gk] ? g.items : g.items.slice(0, CAP);
-              const allOn = g.items.every((i) => picked.has(i.id));
-              return (
-                <div key={gk} className="bg-card border rounded-lg overflow-hidden">
-                  <div className="flex items-center gap-2 bg-muted/50 px-3 py-1.5 text-sm font-medium">
-                    {canEdit && (
-                      <input
-                        type="checkbox"
-                        checked={allOn}
-                        onChange={(e) =>
-                          toggle(
-                            g.items.map((i) => i.id),
-                            e.target.checked,
-                          )
-                        }
-                        aria-label={`Select all ${g.label} in ${b.label}`}
-                      />
-                    )}
-                    {g.label}
-                    <span className="text-muted-foreground font-normal">· {g.items.length}</span>
-                  </div>
-                  <ul className="divide-y">
-                    {list.map((i) => {
-                      const owner = i.row.assigned_to ? staffMap.get(i.row.assigned_to) : null;
+      {sections.map((b) => {
+        const count = byType ? b.filings.length : b.clients.length;
+        if (count === 0) return null;
+        const expanded = isOpen(b.key);
+        return (
+          <section key={b.key} className="space-y-1.5">
+            <button
+              onClick={() => setOpen((o) => ({ ...o, [b.key]: !expanded }))}
+              className={`flex items-center gap-1 text-sm font-semibold ${b.tone}`}
+            >
+              {expanded ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+              {b.label} <span className="text-muted-foreground font-normal">· {count}</span>
+            </button>
+            {expanded && (
+              <div className="bg-card border rounded-lg divide-y overflow-hidden">
+                {byType
+                  ? b.filings.map((i) => {
                       const st = STAGES.find((s) => s.key === i.stage)!;
                       const done = i.steps.filter(Boolean).length;
                       return (
-                        <li
+                        <div
                           key={i.id}
                           className="flex items-center gap-3 px-3 py-1.5 text-sm hover:bg-muted/40"
                         >
@@ -402,56 +424,61 @@ export function Queue({
                             {i.client.company_name}
                           </button>
                           <span
-                            className={`hidden sm:inline text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap ${STATE_BADGE[i.state]}`}
+                            className={`text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap ${STATE_BADGE[i.state]}`}
                             title={STATE_LABEL[i.state]}
                           >
                             {dueText(i.row)}
                           </span>
                           <span
                             className={`text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap ${st.cls}`}
+                            title={`${done}/4 steps: ${STEPS.map((s, n) => `${s.label}${i.steps[n] ? " ✓" : ""}`).join(", ")}`}
                           >
                             {st.label}
-                          </span>
-                          <span
-                            className="hidden md:flex gap-0.5 w-16"
-                            aria-label={`${done} of 4 steps done`}
-                          >
-                            {STEPS.map((s, n) => (
-                              <span
-                                key={s.key}
-                                title={s.label}
-                                className={`h-1.5 flex-1 rounded-full ${i.steps[n] ? "bg-emerald-500" : "bg-muted-foreground/20"}`}
-                              />
-                            ))}
                           </span>
                           {i.row.invoice_id && (
                             <span className="hidden md:inline text-[11px] text-muted-foreground">
                               Invoiced
                             </span>
                           )}
-                          <span
-                            className={`h-6 w-6 rounded-full text-[10px] flex items-center justify-center shrink-0 ${owner ? "bg-primary/10 text-primary" : "border border-dashed text-muted-foreground"}`}
-                            title={owner ? `Owner: ${owner}` : "No owner assigned"}
-                          >
-                            {owner ? initials(owner) : "?"}
+                          {ownerChip(i)}
+                        </div>
+                      );
+                    })
+                  : b.clients.map((list) => {
+                      const owners = new Set(list.map((i) => i.row.assigned_to ?? ""));
+                      const uniform = owners.size === 1;
+                      return (
+                        <div
+                          key={list[0].client.id}
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-sm hover:bg-muted/30"
+                        >
+                          <span className="font-medium min-w-[180px] flex-1 basis-[200px] truncate">
+                            {list[0].client.company_name}
                           </span>
-                        </li>
+                          <div className="flex flex-wrap gap-1.5 flex-[3]">
+                            {list.map((i) => (
+                              <button
+                                key={i.id}
+                                onClick={() => onOpen(i.id)}
+                                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs hover:shadow-sm ${CHIP[i.state]}`}
+                                title={`${i.policy.label}: ${STATE_LABEL[i.state]} · ${STAGES.find((s) => s.key === i.stage)!.label}${i.row.assigned_to ? ` · ${staffMap.get(i.row.assigned_to) ?? ""}` : " · no owner"}`}
+                              >
+                                <span className="font-medium">{i.policy.label}</span>
+                                <span className="opacity-80">{shortDate(i.row.due_date)}</span>
+                                {i.stage === "ready" && <span aria-label="Ready to close">✓</span>}
+                                {!uniform && ownerChip(i, true)}
+                              </button>
+                            ))}
+                          </div>
+                          {uniform && ownerChip(list[0])}
+                        </div>
                       );
                     })}
-                  </ul>
-                  {g.items.length > list.length && (
-                    <button
-                      onClick={() => setExpanded((e) => ({ ...e, [gk]: true }))}
-                      className="w-full py-2 text-sm text-primary hover:underline"
-                    >
-                      Show {g.items.length - list.length} more
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+              </div>
+            )}
           </section>
-        ))}
+        );
+      })}
     </div>
   );
 }
