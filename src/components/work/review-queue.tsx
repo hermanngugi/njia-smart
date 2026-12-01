@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Entry } from "./entry";
+import type { WorkType } from "./work-types";
 import { BUTTON, CARD, db, FIELD, type Target, type WorkLog } from "./shared";
 
 /** Entries waiting for a Director. Admins can read them. */
@@ -8,6 +9,7 @@ export function ReviewQueue({
   pending,
   verified,
   targets,
+  types,
   nameOf,
   userId,
   isDirector,
@@ -16,6 +18,7 @@ export function ReviewQueue({
   pending: WorkLog[];
   verified: WorkLog[];
   targets: Target[];
+  types: WorkType[];
   nameOf: (id: string) => string;
   userId: string;
   isDirector: boolean;
@@ -45,6 +48,7 @@ export function ReviewQueue({
       key={l.id}
       log={l}
       who={nameOf(l.user_id)}
+      type={types.find((t) => t.id === l.work_type_id)?.name ?? "No work type"}
       target={targets.find((t) => t.id === l.target_id)?.title}
     >
       {isDirector && l.user_id !== userId && (

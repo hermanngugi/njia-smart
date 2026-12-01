@@ -11,6 +11,7 @@ export type WorkLog = {
   details: string | null;
   quantity: number;
   target_id: string | null;
+  work_type_id?: string | null;
   evidence_url: string | null;
   status: "submitted" | "approved" | "returned";
   review_note: string | null;
@@ -70,4 +71,15 @@ export function progressOf(targetId: string, logs: WorkLog[]) {
       .filter((l) => l.target_id === targetId && l.status === status)
       .reduce((n, l) => n + l.quantity, 0);
   return { verified: sum("approved"), waiting: sum("submitted") };
+}
+
+/** Reads every row, a page at a time, so a long list is never cut off. */
+export async function all<T>(query: () => any): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await query().range(from, from + 999);
+    if (error) throw new Error(error.message);
+    rows.push(...data);
+    if (data.length < 1000) return rows;
+  }
 }

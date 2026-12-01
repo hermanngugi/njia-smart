@@ -19,6 +19,7 @@ import {
   isStale,
 } from "@/components/task-workspace/types";
 import { ReasonDialog } from "@/components/task-workspace/reason-dialog";
+import { useWorkTypes, WorkTypeSelect } from "@/components/work/work-types";
 import { TeamView } from "@/components/task-workspace/team-view";
 import { WaitingOnClientDialog } from "@/components/task-workspace/waiting-on-client-dialog";
 
@@ -42,6 +43,7 @@ const EMPTY = {
   priority: "normal",
   due_date: "",
   is_private: false,
+  work_type_id: "",
 };
 const FIELD = "w-full h-9 px-3 rounded-md border bg-background text-sm text-foreground";
 const GROUPS = ["Overdue", "This week", "Later", "Closed"] as const;
@@ -81,6 +83,7 @@ function TasksPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
+  const { types: workTypes } = useWorkTypes();
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [form, setForm] = useState<any>(EMPTY);
@@ -159,6 +162,7 @@ function TasksPage() {
       priority: r.priority,
       due_date: r.due_date || "",
       is_private: !!r.is_private,
+      work_type_id: r.work_type_id || "",
     });
     setMore(true);
     setOpen(true);
@@ -188,6 +192,8 @@ function TasksPage() {
       due_date: form.due_date || null,
     };
     const before = rows.find((r) => r.id === form.id);
+    // Sent only when it is set or being cleared.
+    if (form.work_type_id || before?.work_type_id) payload.work_type_id = form.work_type_id || null;
     if (!form.id || isAdmin || before?.created_by === user?.id)
       payload.is_private = form.is_private;
     const previous = form.id ? (rows.find((r) => r.id === form.id)?.assigned_to ?? null) : null;
@@ -643,6 +649,17 @@ function TasksPage() {
                 className={`mt-1 ${FIELD}`}
               />
             </label>
+            {workTypes.length > 0 && (
+              <div className="text-xs text-muted-foreground space-y-1">
+                <span>Type of work</span>
+                <WorkTypeSelect
+                  types={workTypes}
+                  value={form.work_type_id}
+                  onChange={(id) => setForm({ ...form, work_type_id: id })}
+                  className={FIELD}
+                />
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setMore(!more)}

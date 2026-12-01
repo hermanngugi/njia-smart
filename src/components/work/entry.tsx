@@ -5,11 +5,13 @@ export function Entry({
   log,
   who,
   target,
+  type,
   children,
 }: {
   log: WorkLog;
   who?: string;
   target?: string;
+  type?: string;
   children?: React.ReactNode;
 }) {
   return (
@@ -19,7 +21,7 @@ export function Entry({
           <span className="font-medium">{log.title}</span>
           {log.quantity > 1 && <span className="text-muted-foreground"> × {log.quantity}</span>}
           <div className="text-xs text-muted-foreground">
-            {[who, formatDate(log.work_date), target].filter(Boolean).join(" · ")}
+            {[who, formatDate(log.work_date), type, target].filter(Boolean).join(" · ")}
           </div>
         </div>
         <span className={`text-[11px] px-1.5 py-0.5 rounded ${STATUS[log.status].tone}`}>
