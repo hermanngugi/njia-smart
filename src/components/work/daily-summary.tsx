@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ModalForm } from "@/components/modal-form";
 import { formatDate } from "@/lib/format";
 import { addDays, AREA, BUTTON, CARD, db, FIELD, nairobiToday, type Summary } from "./shared";
 
@@ -47,28 +48,21 @@ async function recordedWork(userId: string, day: string): Promise<string[]> {
   ];
 }
 
-export function DailySummary({ userId }: { userId: string }) {
+export function DailySummary({
+  userId,
+  onClose,
+  onSaved,
+}: {
+  userId: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const today = nairobiToday();
   const [day, setDay] = useState(today);
   const [form, setForm] = useState(BLANK);
   const [recorded, setRecorded] = useState<string[]>([]);
-  const [history, setHistory] = useState<Summary[]>([]);
   const [readyFor, setReadyFor] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const loadHistory = useCallback(async () => {
-    const { data, error } = await db
-      .from("daily_summaries")
-      .select("*")
-      .eq("user_id", userId)
-      .order("summary_date", { ascending: false })
-      .limit(14);
-    if (error) toast.error(error.message);
-    setHistory(data ?? []);
-  }, [userId]);
-  useEffect(() => {
-    void loadHistory();
-  }, [loadHistory]);
 
   // Load the saved summary and the recorded work for the chosen day.
   useEffect(() => {
@@ -129,64 +123,86 @@ export function DailySummary({ userId }: { userId: string }) {
     setSaving(false);
     if (error) return toast.error(error.message);
     toast.success("Summary saved");
-    loadHistory();
+    onSaved();
+    onClose();
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2 items-start">
-      <form onSubmit={save} className={`${CARD} space-y-3`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-sm">Daily summary (optional)</h2>
-          <input
-            type="date"
-            aria-label="Summary date"
-            className={`${FIELD} !w-auto`}
-            value={day}
-            min={addDays(today, -7)}
-            max={today}
-            onChange={(e) => e.target.value && setDay(e.target.value)}
-          />
+    <ModalForm title="Daily summary" onClose={onClose} onSubmit={save}>
+      <input
+        type="date"
+        aria-label="Summary date"
+        className={FIELD}
+        value={day}
+        min={addDays(today, -7)}
+        max={today}
+        onChange={(e) => e.target.value && setDay(e.target.value)}
+      />
+      {recorded.length > 0 && (
+        <div className="rounded-md border bg-muted/30 p-3 text-xs space-y-1">
+          <div className="font-semibold">Recorded by the system</div>
+          <ul className="list-disc pl-4 break-words">
+            {recorded.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+          <button type="button" className="text-primary hover:underline" onClick={addRecorded}>
+            Add to Done
+          </button>
         </div>
-        {recorded.length > 0 && (
-          <div className="rounded-md border bg-muted/30 p-3 text-xs space-y-1">
-            <div className="font-semibold">Recorded by the system</div>
-            <ul className="list-disc pl-4 break-words">
-              {recorded.map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
-            <button type="button" className="text-primary hover:underline" onClick={addRecorded}>
-              Add to Done
-            </button>
-          </div>
-        )}
-        {FIELDS.map(([key, label]) => (
-          <label key={key} className="block text-xs space-y-1">
-            <span>{label}</span>
-            <textarea
-              rows={key === "done" ? 5 : 2}
-              className={AREA}
-              value={form[key]}
-              disabled={readyFor !== day}
-              onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-            />
-          </label>
+      )}
+      {FIELDS.map(([key, label]) => (
+        <label key={key} className="block text-xs space-y-1">
+          <span>{label}</span>
+          <textarea
+            rows={key === "done" ? 4 : 2}
+            className={AREA}
+            value={form[key]}
+            disabled={readyFor !== day}
+            onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+          />
+        </label>
+      ))}
+      <button className={`${BUTTON} w-full`} disabled={saving || readyFor !== day}>
+        Save summary
+      </button>
+      <p className="text-xs text-muted-foreground">Optional. Directors and Admins can read it.</p>
+    </ModalForm>
+  );
+}
+
+/** Your last 14 summaries, folded away. Nothing shows until you have one. */
+export function RecentSummaries({ userId, version }: { userId: string; version: number }) {
+  const [history, setHistory] = useState<Summary[]>([]);
+
+  useEffect(() => {
+    let stale = false;
+    (async () => {
+      const { data, error } = await db
+        .from("daily_summaries")
+        .select("*")
+        .eq("user_id", userId)
+        .order("summary_date", { ascending: false })
+        .limit(14);
+      if (stale) return;
+      if (error) return toast.error(error.message);
+      setHistory(data ?? []);
+    })();
+    return () => {
+      stale = true;
+    };
+  }, [userId, version]);
+
+  if (history.length === 0) return null;
+  return (
+    <details className={CARD}>
+      <summary className="font-semibold text-sm cursor-pointer">My recent summaries</summary>
+      <ul className="divide-y">
+        {history.map((s) => (
+          <SummaryItem key={s.summary_date} summary={s} />
         ))}
-        <button className={BUTTON} disabled={saving || readyFor !== day}>
-          Save summary
-        </button>
-        <p className="text-xs text-muted-foreground">Directors and Admins can read it.</p>
-      </form>
-      <section className={CARD}>
-        <h2 className="font-semibold text-sm">My recent summaries</h2>
-        {history.length === 0 && <p className="text-sm text-muted-foreground py-3">None yet.</p>}
-        <ul className="divide-y">
-          {history.map((s) => (
-            <SummaryItem key={s.summary_date} summary={s} />
-          ))}
-        </ul>
-      </section>
-    </div>
+      </ul>
+    </details>
   );
 }
 
