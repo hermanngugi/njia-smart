@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { Catalogue } from "@/components/performance/catalogue";
 import { Records } from "@/components/performance/records";
+import { Trends } from "@/components/performance/trends";
 import { all, db, type Person } from "@/components/work/shared";
 import { useWorkTypes } from "@/components/work/work-types";
 
@@ -22,7 +23,7 @@ function PerformancePage() {
 }
 
 function Performance({ userId, isDirector }: { userId: string; isDirector: boolean }) {
-  const [tab, setTab] = useState<"records" | "types">("records");
+  const [tab, setTab] = useState<"trends" | "records" | "types">("trends");
   const [people, setPeople] = useState<Person[]>([]);
   const { types, reload } = useWorkTypes();
   useEffect(() => {
@@ -42,6 +43,7 @@ function Performance({ userId, isDirector }: { userId: string; isDirector: boole
       <div className="flex gap-1.5">
         {(
           [
+            ["trends", "Trends"],
             ["records", "Work records"],
             ["types", "Work types and points"],
           ] as const
@@ -55,7 +57,9 @@ function Performance({ userId, isDirector }: { userId: string; isDirector: boole
           </button>
         ))}
       </div>
-      {tab === "records" ? (
+      {tab === "trends" ? (
+        <Trends people={people} />
+      ) : tab === "records" ? (
         <Records people={people} types={types} userId={userId} isDirector={isDirector} />
       ) : (
         <Catalogue types={types} isDirector={isDirector} reload={reload} />
