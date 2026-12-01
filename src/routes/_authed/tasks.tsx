@@ -15,6 +15,7 @@ import {
   waitingDays,
   chaseDue,
   isClosed,
+  isLeadOf,
   isStale,
 } from "@/components/task-workspace/types";
 import { ReasonDialog } from "@/components/task-workspace/reason-dialog";
@@ -89,6 +90,7 @@ function TasksPage() {
     engagementId || statusFilter || overdueFilter ? "all" : "mine",
   );
   const [steps, setSteps] = useState<any[]>([]);
+  const [collabTaskIds, setCollabTaskIds] = useState<Set<string>>(new Set());
   const [person, setPerson] = useState<string | null>(null);
   const [closing, setClosing] = useState<{ task: any; status: "done" | "cancelled" } | null>(null);
   const [waitingFor, setWaitingFor] = useState<{ id: string; title: string } | null>(null);
@@ -96,7 +98,7 @@ function TasksPage() {
   async function load() {
     // The database decides what each person may see: Director/Admin get every
     // task, everyone else gets the tasks they are involved in.
-    const [t, c, s, st] = await Promise.all([
+    const [t, c, s, st, co] = await Promise.all([
       supabase
         .from("tasks")
         .select("*, clients(company_name)")
@@ -104,17 +106,22 @@ function TasksPage() {
       supabase.from("clients").select("id, company_name").order("company_name"),
       supabase.from("profiles").select("id, full_name").order("full_name"),
       supabase.from("task_subtasks").select("task_id, assigned_to, done"),
+      (supabase as any)
+        .from("task_collaborators")
+        .select("task_id")
+        .eq("user_id", user?.id ?? ""),
     ]);
     if (t.error) toast.error(t.error.message);
     setRows(t.data ?? []);
     setClients(c.data ?? []);
     setStaff(s.data ?? []);
     setSteps(st.data ?? []);
+    setCollabTaskIds(new Set(((co.data ?? []) as any[]).map((x) => x.task_id)));
   }
   useEffect(() => {
     load();
   }, [user?.id]);
-  useLiveRefresh(["tasks", "task_subtasks"], load);
+  useLiveRefresh(["tasks", "task_subtasks", "task_collaborators"], load);
 
   // Deep link from a notification: /tasks?task=<id> opens that task.
   useEffect(() => {
@@ -292,6 +299,12 @@ function TasksPage() {
     load();
   }
 
+  // Only the owner, the giver, the supervisor, Director/Admin, a collaborator or a step owner
+  // can change a task; everyone else opens it to add notes, join or take over.
+  const canWorkOn = (t: any) =>
+    isLeadOf(t, user?.id, isAdmin) ||
+    collabTaskIds.has(t.id) ||
+    steps.some((x) => x.task_id === t.id && x.assigned_to === user?.id);
   const hasMyStep = (id: string) =>
     steps.some((x) => x.task_id === id && x.assigned_to === user?.id && !x.done);
   const visible = rows.filter(
@@ -396,6 +409,8 @@ function TasksPage() {
         <select
           value={t.status}
           onChange={(e) => setStatus(t, e.target.value)}
+          disabled={!canWorkOn(t)}
+          title={canWorkOn(t) ? undefined : "Open the task to add a note, join or take over"}
           className={`h-7 px-2 rounded text-xs border bg-background ${STATUS_COLORS[t.status]}`}
           aria-label="Status"
         >

@@ -17,12 +17,13 @@ export function useTaskWorkspace(taskId: string) {
   const [updates, setUpdates] = useState<any[]>([]);
   const [outputs, setOutputs] = useState<any[]>([]);
   const [staff, setStaff] = useState<{ id: string; full_name: string | null }[]>([]);
+  const [collaborators, setCollaborators] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [missingSetup, setMissingSetup] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function load() {
-    const [t, st, up, out, prof] = await Promise.all([
+    const [t, st, up, out, prof, collab] = await Promise.all([
       supabase.from("tasks").select("*, clients(company_name)").eq("id", taskId).maybeSingle(),
       supabase.from("task_subtasks").select("*").eq("task_id", taskId).order("created_at"),
       supabase.from("task_comments").select("*").eq("task_id", taskId).order("created_at"),
@@ -32,6 +33,7 @@ export function useTaskWorkspace(taskId: string) {
         .eq("task_id", taskId)
         .order("created_at", { ascending: false }),
       supabase.from("profiles").select("id, full_name").order("full_name"),
+      (supabase as any).from("task_collaborators").select("user_id").eq("task_id", taskId),
     ]);
     // 42P01 / PGRST205 = the new tables don't exist yet (database update not run).
     const missing = [st, out].some(
@@ -44,18 +46,25 @@ export function useTaskWorkspace(taskId: string) {
     setUpdates((up.data ?? []) as any[]);
     setOutputs(missing ? [] : (out.data ?? []));
     setStaff((prof.data ?? []) as any[]);
+    setCollaborators(((collab.data ?? []) as any[]).map((c) => c.user_id));
   }
 
   useEffect(() => {
     setLoading(true);
     load().finally(() => setLoading(false));
   }, [taskId]);
-  useLiveRefresh(["tasks", "task_comments", "task_subtasks", "task_outputs"], load);
+  useLiveRefresh(
+    ["tasks", "task_comments", "task_subtasks", "task_outputs", "task_collaborators"],
+    load,
+  );
 
   const nameOf = (id?: string | null) =>
     id ? (staff.find((p) => p.id === id)?.full_name ?? "Unknown") : "—";
   const isLead = isLeadOf(task, user?.id, isAdmin);
   const isSupervisor = isSupervisorOf(task, user?.id, isAdmin);
+  // Anyone else can read and add notes; changing the task needs ownership or a collaborator seat.
+  const isCollaborator = !!user?.id && collaborators.includes(user.id);
+  const canWork = isLead || isCollaborator;
   const subtasksDone = subtasks.filter((s) => s.done).length;
 
   // Who to tell when something happens on this task.
@@ -118,6 +127,29 @@ export function useTaskWorkspace(taskId: string) {
     toast.success("The task is now yours");
     load();
     return true;
+  }
+
+  async function joinAsCollaborator(reason: string) {
+    const { error } = await supabase.rpc(
+      "join_task_collaboration" as any,
+      { _task_id: taskId, _reason: reason } as any,
+    );
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
+    toast.success("You are now a collaborator on this task");
+    load();
+    return true;
+  }
+
+  async function removeCollaborator(userId: string) {
+    const { error } = await supabase.rpc(
+      "remove_task_collaborator" as any,
+      { _task_id: taskId, _user_id: userId } as any,
+    );
+    if (error) return toast.error(error.message);
+    load();
   }
 
   async function addSubtask(title: string, due?: string, owner?: string) {
@@ -227,6 +259,11 @@ export function useTaskWorkspace(taskId: string) {
     missingSetup,
     busy,
     isLead,
+    isCollaborator,
+    canWork,
+    collaborators,
+    joinAsCollaborator,
+    removeCollaborator,
     isSupervisor,
     subtasksDone,
     nameOf,

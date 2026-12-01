@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
-export type ReasonKind = "done" | "cancelled" | "takeover";
+export type ReasonKind = "done" | "cancelled" | "takeover" | "collaborate";
 
 const TEXT: Record<ReasonKind, { title: string; placeholder: string; action: string }> = {
   done: {
@@ -25,6 +25,11 @@ const TEXT: Record<ReasonKind, { title: string; placeholder: string; action: str
     title: "Take over task",
     placeholder: "Why are you taking it over? e.g. Owner is on leave",
     action: "Take over",
+  },
+  collaborate: {
+    title: "Work on this task as a collaborator",
+    placeholder: "What will you be helping with? e.g. Preparing the VAT workings",
+    action: "Join as collaborator",
   },
 };
 

@@ -30,6 +30,10 @@ export function TaskWorkspace({ id, onClose }: { id: string; onClose: () => void
     missingSetup,
     busy,
     isLead,
+    canWork,
+    collaborators,
+    joinAsCollaborator,
+    removeCollaborator,
     subtasksDone,
     nameOf,
     setStatus,
@@ -58,6 +62,7 @@ export function TaskWorkspace({ id, onClose }: { id: string; onClose: () => void
 
   const open = !!task && !isClosed(task);
   const canTakeOver = open && task.assigned_to !== user?.id;
+  const canJoin = open && !!user && !canWork;
   const lastUpdate = [...updates].reverse().find((u) => u.kind === "update");
   const today = new Date().toLocaleDateString("en-CA");
 
@@ -138,7 +143,8 @@ export function TaskWorkspace({ id, onClose }: { id: string; onClose: () => void
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={task.status}
-                disabled={!isLead}
+                disabled={!canWork}
+                title={canWork ? undefined : "Only the owner or a collaborator can change this"}
                 onChange={(e) => {
                   const v = e.target.value;
                   if (v === "waiting_on_client") setAskWaiting(true);
@@ -175,6 +181,14 @@ export function TaskWorkspace({ id, onClose }: { id: string; onClose: () => void
                   Take over
                 </button>
               )}
+              {canJoin && (
+                <button
+                  onClick={() => setReasonFor("collaborate")}
+                  className="h-8 px-3 rounded-md border text-xs hover:bg-muted"
+                >
+                  Join as collaborator
+                </button>
+              )}
               {task.is_private && (
                 <span className="text-xs px-2 py-0.5 rounded-full border">Private</span>
               )}
@@ -189,6 +203,36 @@ export function TaskWorkspace({ id, onClose }: { id: string; onClose: () => void
                 </span>
               )}
             </div>
+
+            {collaborators.length > 0 && (
+              <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">
+                Collaborators:
+                {collaborators.map((id) => (
+                  <span
+                    key={id}
+                    className="px-2 py-0.5 rounded-full border inline-flex items-center gap-1"
+                  >
+                    {nameOf(id)}
+                    {(isLead || id === user?.id) && (
+                      <button
+                        onClick={() => void removeCollaborator(id)}
+                        title={id === user?.id ? "Leave this task" : "Remove collaborator"}
+                        className="hover:text-destructive"
+                        aria-label="Remove collaborator"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+            {open && !canWork && (
+              <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                This task belongs to {nameOf(task.assigned_to)}. You can add notes and comments. To
+                change it, join as a collaborator or take it over.
+              </p>
+            )}
 
             {isWaitingOnClient(task) && (
               <div className="rounded-md bg-amber-50 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100 px-3 py-2 text-xs">
@@ -236,7 +280,7 @@ export function TaskWorkspace({ id, onClose }: { id: string; onClose: () => void
                   {task.cancel_reason}
                 </div>
               )}
-              {isLead && open && (
+              {canWork && open && (
                 <form onSubmit={saveUpdate} className="space-y-2 pt-1">
                   <textarea
                     required
@@ -466,6 +510,7 @@ export function TaskWorkspace({ id, onClose }: { id: string; onClose: () => void
           onCancel={() => setReasonFor(null)}
           onConfirm={async (text) => {
             if (reasonFor === "takeover") await takeOver(text);
+            else if (reasonFor === "collaborate") await joinAsCollaborator(text);
             else if (reasonFor) await setStatus(reasonFor, undefined, text);
             setReasonFor(null);
           }}
