@@ -194,7 +194,7 @@ export function Trends({ people }: { people: Person[] }) {
       </div>
       {unowned > 0 && !person && (
         <p className="text-sm">
-          <span className="font-semibold">Unfinished items with no owner: {unowned}.</span>
+          <span className="font-semibold">Unfinished items with no owner: {unowned}.</span> They
           count in the totals but not against any person.
         </p>
       )}
