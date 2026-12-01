@@ -92,11 +92,22 @@ function Dashboard() {
   const [showAll, setShowAll] = useState(false);
 
   async function loadMine(uid: string) {
+    // Tasks you joined as a collaborator count as your work, alongside those assigned to you.
+    const joined = await (supabase as any)
+      .from("task_collaborators")
+      .select("task_id")
+      .eq("user_id", uid);
+    if (joined.error) toast.error(joined.error.message);
+    const joinedIds: string[] = (joined.data ?? []).map((x: any) => x.task_id);
     const [tasks, filings, leave, desk, tickets, bal] = await Promise.all([
       supabase
         .from("tasks")
-        .select("id, title, due_date, priority, status")
-        .eq("assigned_to", uid)
+        .select("id, title, due_date, priority, status, assigned_to")
+        .or(
+          [`assigned_to.eq.${uid}`, joinedIds.length ? `id.in.(${joinedIds.join(",")})` : ""]
+            .filter(Boolean)
+            .join(","),
+        )
         .neq("status", "done")
         .neq("status", "cancelled" as any),
       supabase
@@ -125,10 +136,13 @@ function Dashboard() {
         kind: "task",
         title: t.title,
         due: t.due_date,
-        detail:
-          t.status === "waiting_on_client"
-            ? "Task · waiting on client"
-            : `Task · ${t.priority} priority`,
+        detail: [
+          "Task",
+          t.assigned_to !== uid ? "collaborating" : null,
+          t.status === "waiting_on_client" ? "waiting on client" : `${t.priority} priority`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         late: t.status !== "waiting_on_client" && isPast(t.due_date),
       })),
       ...(filings.data ?? []).map((r: any): Work => ({
@@ -312,6 +326,7 @@ function Dashboard() {
   useLiveRefresh(
     [
       "tasks",
+      "task_collaborators",
       "tax_returns",
       "leave_requests",
       "ict_tickets",

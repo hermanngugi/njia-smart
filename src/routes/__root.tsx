@@ -10,6 +10,7 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { Toaster } from "sonner";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 import { AuthProvider } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
 import { PageTransition } from "@/components/page-transition";
@@ -155,6 +156,7 @@ function RootComponent() {
             </PageTransition>
           )}
           <Toaster position="top-right" richColors />
+          <SpeedInsights />
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

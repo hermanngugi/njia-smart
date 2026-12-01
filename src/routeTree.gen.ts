@@ -27,11 +27,13 @@ import { Route as AuthedIctRouteImport } from './routes/_authed/ict'
 import { Route as AuthedIctServiceDeskRouteImport } from './routes/_authed/ict-service-desk'
 import { Route as AuthedOutsourcedAccountingRouteImport } from './routes/_authed/outsourced-accounting'
 import { Route as AuthedPayrollManagementRouteImport } from './routes/_authed/payroll-management'
+import { Route as AuthedPerformanceRouteImport } from './routes/_authed/performance'
 import { Route as AuthedQuickLinksRouteImport } from './routes/_authed/quick-links'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedTasksRouteImport } from './routes/_authed/tasks'
 import { Route as AuthedTaxRouteImport } from './routes/_authed/tax'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
+import { Route as AuthedWorkRouteImport } from './routes/_authed/work'
 import { Route as AuthedAccountsIdRouteImport } from './routes/_authed/accounts.$id'
 import { Route as AuthedAccountsQuickbooksRouteImport } from './routes/_authed/accounts.quickbooks'
 import { Route as AuthedAuditIdRouteImport } from './routes/_authed/audit.$id'
@@ -133,6 +135,11 @@ const AuthedPayrollManagementRoute = AuthedPayrollManagementRouteImport.update({
   path: '/payroll-management',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedPerformanceRoute = AuthedPerformanceRouteImport.update({
+  id: '/performance',
+  path: '/performance',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedQuickLinksRoute = AuthedQuickLinksRouteImport.update({
   id: '/quick-links',
   path: '/quick-links',
@@ -156,6 +163,11 @@ const AuthedTaxRoute = AuthedTaxRouteImport.update({
 const AuthedTeamRoute = AuthedTeamRouteImport.update({
   id: '/team',
   path: '/team',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedWorkRoute = AuthedWorkRouteImport.update({
+  id: '/work',
+  path: '/work',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedAccountsIdRoute = AuthedAccountsIdRouteImport.update({
@@ -224,11 +236,13 @@ export interface FileRoutesByFullPath {
   '/ict-service-desk': typeof AuthedIctServiceDeskRoute
   '/outsourced-accounting': typeof AuthedOutsourcedAccountingRoute
   '/payroll-management': typeof AuthedPayrollManagementRoute
+  '/performance': typeof AuthedPerformanceRoute
   '/quick-links': typeof AuthedQuickLinksRoute
   '/settings': typeof AuthedSettingsRoute
   '/tasks': typeof AuthedTasksRoute
   '/tax': typeof AuthedTaxRouteWithChildren
   '/team': typeof AuthedTeamRouteWithChildren
+  '/work': typeof AuthedWorkRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
   '/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/audit/$id': typeof AuthedAuditIdRoute
@@ -257,11 +271,13 @@ export interface FileRoutesByTo {
   '/ict-service-desk': typeof AuthedIctServiceDeskRoute
   '/outsourced-accounting': typeof AuthedOutsourcedAccountingRoute
   '/payroll-management': typeof AuthedPayrollManagementRoute
+  '/performance': typeof AuthedPerformanceRoute
   '/quick-links': typeof AuthedQuickLinksRoute
   '/settings': typeof AuthedSettingsRoute
   '/tasks': typeof AuthedTasksRoute
   '/tax': typeof AuthedTaxRouteWithChildren
   '/team': typeof AuthedTeamRouteWithChildren
+  '/work': typeof AuthedWorkRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
   '/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/audit/$id': typeof AuthedAuditIdRoute
@@ -292,11 +308,13 @@ export interface FileRoutesById {
   '/_authed/ict-service-desk': typeof AuthedIctServiceDeskRoute
   '/_authed/outsourced-accounting': typeof AuthedOutsourcedAccountingRoute
   '/_authed/payroll-management': typeof AuthedPayrollManagementRoute
+  '/_authed/performance': typeof AuthedPerformanceRoute
   '/_authed/quick-links': typeof AuthedQuickLinksRoute
   '/_authed/settings': typeof AuthedSettingsRoute
   '/_authed/tasks': typeof AuthedTasksRoute
   '/_authed/tax': typeof AuthedTaxRouteWithChildren
   '/_authed/team': typeof AuthedTeamRouteWithChildren
+  '/_authed/work': typeof AuthedWorkRoute
   '/_authed/accounts/$id': typeof AuthedAccountsIdRoute
   '/_authed/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/_authed/audit/$id': typeof AuthedAuditIdRoute
@@ -327,11 +345,13 @@ export interface FileRouteTypes {
     | '/ict-service-desk'
     | '/outsourced-accounting'
     | '/payroll-management'
+    | '/performance'
     | '/quick-links'
     | '/settings'
     | '/tasks'
     | '/tax'
     | '/team'
+    | '/work'
     | '/accounts/$id'
     | '/accounts/quickbooks'
     | '/audit/$id'
@@ -360,11 +380,13 @@ export interface FileRouteTypes {
     | '/ict-service-desk'
     | '/outsourced-accounting'
     | '/payroll-management'
+    | '/performance'
     | '/quick-links'
     | '/settings'
     | '/tasks'
     | '/tax'
     | '/team'
+    | '/work'
     | '/accounts/$id'
     | '/accounts/quickbooks'
     | '/audit/$id'
@@ -394,11 +416,13 @@ export interface FileRouteTypes {
     | '/_authed/ict-service-desk'
     | '/_authed/outsourced-accounting'
     | '/_authed/payroll-management'
+    | '/_authed/performance'
     | '/_authed/quick-links'
     | '/_authed/settings'
     | '/_authed/tasks'
     | '/_authed/tax'
     | '/_authed/team'
+    | '/_authed/work'
     | '/_authed/accounts/$id'
     | '/_authed/accounts/quickbooks'
     | '/_authed/audit/$id'
@@ -545,6 +569,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedPayrollManagementRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/performance': {
+      id: '/_authed/performance'
+      path: '/performance'
+      fullPath: '/performance'
+      preLoaderRoute: typeof AuthedPerformanceRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/quick-links': {
       id: '/_authed/quick-links'
       path: '/quick-links'
@@ -578,6 +609,13 @@ declare module '@tanstack/react-router' {
       path: '/team'
       fullPath: '/team'
       preLoaderRoute: typeof AuthedTeamRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/work': {
+      id: '/_authed/work'
+      path: '/work'
+      fullPath: '/work'
+      preLoaderRoute: typeof AuthedWorkRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/accounts/$id': {
@@ -724,11 +762,13 @@ interface AuthedRouteChildren {
   AuthedIctServiceDeskRoute: typeof AuthedIctServiceDeskRoute
   AuthedOutsourcedAccountingRoute: typeof AuthedOutsourcedAccountingRoute
   AuthedPayrollManagementRoute: typeof AuthedPayrollManagementRoute
+  AuthedPerformanceRoute: typeof AuthedPerformanceRoute
   AuthedQuickLinksRoute: typeof AuthedQuickLinksRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
   AuthedTasksRoute: typeof AuthedTasksRoute
   AuthedTaxRoute: typeof AuthedTaxRouteWithChildren
   AuthedTeamRoute: typeof AuthedTeamRouteWithChildren
+  AuthedWorkRoute: typeof AuthedWorkRoute
   AuthedClientsIdRoute: typeof AuthedClientsIdRoute
   AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
 }
@@ -750,11 +790,13 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIctServiceDeskRoute: AuthedIctServiceDeskRoute,
   AuthedOutsourcedAccountingRoute: AuthedOutsourcedAccountingRoute,
   AuthedPayrollManagementRoute: AuthedPayrollManagementRoute,
+  AuthedPerformanceRoute: AuthedPerformanceRoute,
   AuthedQuickLinksRoute: AuthedQuickLinksRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
   AuthedTasksRoute: AuthedTasksRoute,
   AuthedTaxRoute: AuthedTaxRouteWithChildren,
   AuthedTeamRoute: AuthedTeamRouteWithChildren,
+  AuthedWorkRoute: AuthedWorkRoute,
   AuthedClientsIdRoute: AuthedClientsIdRoute,
   AuthedClientsIndexRoute: AuthedClientsIndexRoute,
 }
