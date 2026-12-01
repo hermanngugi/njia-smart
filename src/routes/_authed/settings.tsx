@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format";
 
 export const Route = createFileRoute("/_authed/settings")({ component: Settings });
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const CADENCES = ["monthly", "quarterly", "annual"] as const;
 
 function Settings() {
@@ -71,7 +72,14 @@ function Settings() {
 
   function startEdit(p: any) {
     setEditingType(p.tax_type);
-    setEditRow({ label: p.label, cadence: p.cadence, due_day: p.due_day, active: p.active });
+    setEditRow({
+      label: p.label,
+      cadence: p.cadence,
+      due_day: p.due_day,
+      statutory_day: p.statutory_day ?? "",
+      statutory_month: p.statutory_month ?? "",
+      active: p.active,
+    });
   }
   async function savePolicyEdit(taxType: string) {
     const { error } = await supabase
@@ -80,8 +88,10 @@ function Settings() {
         label: editRow.label,
         cadence: editRow.cadence,
         due_day: Number(editRow.due_day) || 20,
+        statutory_day: Number(editRow.statutory_day) || null,
+        statutory_month: Number(editRow.statutory_month) || null,
         active: !!editRow.active,
-      })
+      } as any)
       .eq("tax_type", taxType);
     if (error) toast.error(error.message);
     else {
@@ -202,7 +212,8 @@ function Settings() {
                   <th className="py-2 px-3">Tax type</th>
                   <th className="py-2 px-3">Label</th>
                   <th className="py-2 px-3">Cadence</th>
-                  <th className="py-2 px-3">Due day</th>
+                  <th className="py-2 px-3">Internal due day</th>
+                  <th className="py-2 px-3">True deadline</th>
                   <th className="py-2 px-3">Active</th>
                   <th className="py-2 px-3 w-24"></th>
                 </tr>
@@ -255,6 +266,42 @@ function Settings() {
                           />
                         ) : (
                           p.due_day
+                        )}
+                      </td>
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        {editing ? (
+                          <div className="inline-flex gap-1">
+                            <input
+                              type="number"
+                              min={1}
+                              max={31}
+                              placeholder="day"
+                              value={editRow.statutory_day}
+                              onChange={(e) =>
+                                setEditRow({ ...editRow, statutory_day: e.target.value })
+                              }
+                              className="h-8 w-16 px-2 rounded border bg-background text-sm"
+                            />
+                            <select
+                              value={editRow.statutory_month}
+                              onChange={(e) =>
+                                setEditRow({ ...editRow, statutory_month: e.target.value })
+                              }
+                              className="h-8 px-1 rounded border bg-background text-sm"
+                              aria-label="True deadline month"
+                            >
+                              <option value="">same month</option>
+                              {MONTHS.map((m, n) => (
+                                <option key={m} value={n + 1}>
+                                  {m}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : p.statutory_day ? (
+                          `${p.statutory_day}${p.statutory_month ? ` ${MONTHS[p.statutory_month - 1]}` : ""}`
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
                         )}
                       </td>
                       <td className="py-2 px-3">

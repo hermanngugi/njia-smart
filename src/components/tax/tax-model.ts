@@ -115,3 +115,19 @@ export function chunk<T>(items: T[], size: number): T[][] {
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
+
+/**
+ * The true (KRA / agency) deadline for a filing, next to the internal due date.
+ * Same month as the internal date unless the policy names a month (annual types).
+ * Null when the policy has no true deadline set.
+ */
+export function statutoryDate(dueDate?: string | null, policy?: any): string | null {
+  const day = policy?.statutory_day;
+  if (!dueDate || !day) return null;
+  const year = Number(dueDate.slice(0, 4));
+  const month = Number(policy.statutory_month ?? dueDate.slice(5, 7));
+  if (!year || !month) return null;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const d = Math.min(Number(day), last);
+  return `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
