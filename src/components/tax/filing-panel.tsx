@@ -209,7 +209,7 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
                   </span>
                   {statutoryDate(row.due_date, policy) && (
                     <span className="text-muted-foreground">
-                      · True deadline {shortDate(statutoryDate(row.due_date, policy))}
+                      · KRA deadline {shortDate(statutoryDate(row.due_date, policy))}
                     </span>
                   )}
                   {state && (

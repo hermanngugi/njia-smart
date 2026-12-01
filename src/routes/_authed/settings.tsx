@@ -213,7 +213,7 @@ function Settings() {
                   <th className="py-2 px-3">Label</th>
                   <th className="py-2 px-3">Cadence</th>
                   <th className="py-2 px-3">Internal due day</th>
-                  <th className="py-2 px-3">True deadline</th>
+                  <th className="py-2 px-3">KRA deadline</th>
                   <th className="py-2 px-3">Active</th>
                   <th className="py-2 px-3 w-24"></th>
                 </tr>
@@ -288,7 +288,7 @@ function Settings() {
                                 setEditRow({ ...editRow, statutory_month: e.target.value })
                               }
                               className="h-8 px-1 rounded border bg-background text-sm"
-                              aria-label="True deadline month"
+                              aria-label="KRA deadline month"
                             >
                               <option value="">same month</option>
                               {MONTHS.map((m, n) => (

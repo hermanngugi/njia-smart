@@ -433,7 +433,7 @@ export function Queue({
                           {statutoryDate(i.row.due_date, i.policy) && (
                             <span
                               className="hidden sm:inline text-[11px] text-muted-foreground whitespace-nowrap"
-                              title="True (KRA / agency) deadline"
+                              title="KRA deadline"
                             >
                               KRA {shortDate(statutoryDate(i.row.due_date, i.policy))}
                             </span>
@@ -470,7 +470,7 @@ export function Queue({
                                 key={i.id}
                                 onClick={() => onOpen(i.id)}
                                 className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs hover:shadow-sm ${CHIP[i.state]}`}
-                                title={`${i.policy.label}: internal ${shortDate(i.row.due_date)}${statutoryDate(i.row.due_date, i.policy) ? `, true deadline ${shortDate(statutoryDate(i.row.due_date, i.policy))}` : ""} · ${STATE_LABEL[i.state]} · ${STAGES.find((s) => s.key === i.stage)!.label}${i.row.assigned_to ? ` · ${staffMap.get(i.row.assigned_to) ?? ""}` : " · no owner"}`}
+                                title={`${i.policy.label}: internal ${shortDate(i.row.due_date)}${statutoryDate(i.row.due_date, i.policy) ? `, KRA deadline ${shortDate(statutoryDate(i.row.due_date, i.policy))}` : ""} · ${STATE_LABEL[i.state]} · ${STAGES.find((s) => s.key === i.stage)!.label}${i.row.assigned_to ? ` · ${staffMap.get(i.row.assigned_to) ?? ""}` : " · no owner"}`}
                               >
                                 <span className="font-medium">{i.policy.label}</span>
                                 <span className="opacity-80">{shortDate(i.row.due_date)}</span>
