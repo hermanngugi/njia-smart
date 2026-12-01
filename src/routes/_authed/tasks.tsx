@@ -311,7 +311,9 @@ function TasksPage() {
     (r) =>
       (person
         ? r.assigned_to === person
-        : view !== "mine" || r.assigned_to === user?.id || (!isClosed(r) && hasMyStep(r.id))) &&
+        : view !== "mine" ||
+          r.assigned_to === user?.id ||
+          (!isClosed(r) && (hasMyStep(r.id) || collabTaskIds.has(r.id)))) &&
       (!engagementId || r.engagement_id === engagementId) &&
       (!statusFilter || r.status === statusFilter) &&
       (!overdueFilter ||
@@ -331,6 +333,11 @@ function TasksPage() {
           className={`font-medium hover:text-primary text-left ${t.status === "cancelled" ? "line-through" : ""}`}
         >
           {t.title}
+          {collabTaskIds.has(t.id) && t.assigned_to !== user?.id && (
+            <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full border align-middle text-muted-foreground">
+              Collaborating
+            </span>
+          )}
         </button>
         <div className="text-[11px] text-muted-foreground">
           {[
