@@ -1,14 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { NotebookPen, Plus } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
-import { DailySummary } from "@/components/work/daily-summary";
+import { DailySummary, RecentSummaries } from "@/components/work/daily-summary";
 import { MyLog } from "@/components/work/my-log";
 import { ReviewQueue } from "@/components/work/review-queue";
 import { Targets } from "@/components/work/targets";
 import {
   all,
+  BUTTON,
   db,
   FIELD,
   monthRange,
@@ -21,7 +23,7 @@ import { useWorkTypes } from "@/components/work/work-types";
 
 export const Route = createFileRoute("/_authed/work")({ component: WorkPage });
 
-type Tab = "log" | "summary" | "review" | "targets";
+type Tab = "log" | "review" | "targets";
 const EMPTY = {
   month: "",
   logs: [] as WorkLog[],
@@ -36,6 +38,8 @@ function WorkPage() {
   const [tab, setTab] = useState<Tab>("log");
   const [month, setMonth] = useState(() => nairobiToday().slice(0, 7));
   const [data, setData] = useState(EMPTY);
+  const [popup, setPopup] = useState<"" | "log" | "summary">("");
+  const [summaryVersion, setSummaryVersion] = useState(0);
   const latest = useRef(0);
   const { types } = useWorkTypes();
 
@@ -89,16 +93,14 @@ function WorkPage() {
   const logs = current ? data.logs : [];
   const targets = current ? data.targets : [];
   const nameOf = (id: string) => data.people.find((p) => p.id === id)?.full_name ?? "Unknown";
-  const tabs: [Tab, string][] = [
-    ["log", "Work log"],
-    ["summary", "Daily summary"],
-    ...(isAdmin
-      ? ([
-          ["review", `Review (${data.pending.length})`],
-          ["targets", "Targets"],
-        ] as [Tab, string][])
-      : []),
-  ];
+  // Staff only have their own entries, so they see no tabs at all.
+  const tabs: [Tab, string][] = isAdmin
+    ? [
+        ["log", "My entries"],
+        ["review", `Review (${data.pending.length})`],
+        ["targets", "Targets"],
+      ]
+    : [];
 
   return (
     <div className="space-y-4">
@@ -106,10 +108,10 @@ function WorkPage() {
         <div>
           <h1 className="text-2xl font-bold">My Work</h1>
           <p className="text-sm text-muted-foreground">
-            Record work done outside the other modules. Directors verify it.
+            Work done outside the other modules. Directors verify it.
           </p>
         </div>
-        {tab !== "summary" && (
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="month"
             aria-label="Month"
@@ -117,7 +119,22 @@ function WorkPage() {
             value={month}
             onChange={(e) => e.target.value && setMonth(e.target.value)}
           />
-        )}
+          <button
+            className="h-9 px-3 rounded-md border text-sm inline-flex items-center gap-2 hover:bg-muted"
+            onClick={() => setPopup("summary")}
+          >
+            <NotebookPen className="h-4 w-4" /> Daily summary
+          </button>
+          <button
+            className={`${BUTTON} inline-flex items-center gap-2`}
+            onClick={() => {
+              setTab("log");
+              setPopup("log");
+            }}
+          >
+            <Plus className="h-4 w-4" /> Log work
+          </button>
+        </div>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {tabs.map(([key, label]) => (
@@ -131,16 +148,27 @@ function WorkPage() {
         ))}
       </div>
       {tab === "log" && (
-        <MyLog
-          logs={logs}
-          targets={targets}
-          types={types}
-          month={month}
+        <>
+          <MyLog
+            logs={logs}
+            targets={targets}
+            types={types}
+            month={month}
+            userId={user.id}
+            adding={popup === "log"}
+            onClose={() => setPopup("")}
+            reload={load}
+          />
+          <RecentSummaries userId={user.id} version={summaryVersion} />
+        </>
+      )}
+      {popup === "summary" && (
+        <DailySummary
           userId={user.id}
-          reload={load}
+          onClose={() => setPopup("")}
+          onSaved={() => setSummaryVersion((v) => v + 1)}
         />
       )}
-      {tab === "summary" && <DailySummary userId={user.id} />}
       {tab === "review" && isAdmin && (
         <ReviewQueue
           pending={data.pending}

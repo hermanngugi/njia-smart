@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { Plus } from "lucide-react";
+import { ModalForm } from "@/components/modal-form";
 import {
   BUTTON,
   CARD,
@@ -29,6 +31,7 @@ export function Targets({
 }) {
   const [form, setForm] = useState({ user_id: "", title: "", target_qty: "" });
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
   const nameOf = (id: string) => people.find((p) => p.id === id)?.full_name ?? "Unknown";
 
   async function addTarget(e: React.FormEvent) {
@@ -47,6 +50,7 @@ export function Targets({
     setSaving(false);
     if (error) return toast.error(error.message);
     setForm({ ...form, title: "", target_qty: "" });
+    setOpen(false);
     reload();
   }
 
@@ -60,8 +64,18 @@ export function Targets({
   return (
     <div className="space-y-4">
       {isDirector && (
-        <form onSubmit={addTarget} className={`${CARD} flex flex-wrap gap-2 items-end`}>
-          <label className="text-xs space-y-1 flex-1 min-w-[10rem]">
+        <div className="flex justify-end">
+          <button
+            className={`${BUTTON} inline-flex items-center gap-2`}
+            onClick={() => setOpen(true)}
+          >
+            <Plus className="h-4 w-4" /> Add target
+          </button>
+        </div>
+      )}
+      {open && (
+        <ModalForm title="Add target" onClose={() => setOpen(false)} onSubmit={addTarget}>
+          <label className="block text-xs space-y-1">
             <span>Person</span>
             <select
               className={FIELD}
@@ -71,12 +85,12 @@ export function Targets({
               <option value="">Choose…</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.full_name}
+                  {p.full_name ?? p.id}
                 </option>
               ))}
             </select>
           </label>
-          <label className="text-xs space-y-1 flex-[2] min-w-[12rem]">
+          <label className="block text-xs space-y-1">
             <span>Target for this month</span>
             <input
               className={FIELD}
@@ -86,7 +100,7 @@ export function Targets({
               onChange={(e) => setForm({ ...form, title: e.target.value })}
             />
           </label>
-          <label className="text-xs space-y-1 w-24">
+          <label className="block text-xs space-y-1">
             <span>Quantity</span>
             <input
               type="number"
@@ -97,12 +111,11 @@ export function Targets({
               onChange={(e) => setForm({ ...form, target_qty: e.target.value })}
             />
           </label>
-          <button className={BUTTON} disabled={saving}>
+          <button className={`${BUTTON} w-full`} disabled={saving}>
             Add target
           </button>
-        </form>
+        </ModalForm>
       )}
-
       <section className={`${CARD} overflow-x-auto`}>
         {targets.length === 0 ? (
           <p className="text-sm text-muted-foreground">No targets for this month.</p>

@@ -24,7 +24,7 @@ export function ModalForm({
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={onSubmit}
-        className={`bg-card w-full ${maxWidth} rounded-lg p-6 space-y-3 animate-scale-in`}
+        className={`bg-card w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-lg p-6 space-y-3 animate-scale-in`}
       >
         <div className="flex justify-between">
           <h2 className="text-lg font-semibold">{title}</h2>
