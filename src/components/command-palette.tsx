@@ -72,7 +72,7 @@ export function isSafeUrl(url: string): boolean {
 /** Global search: press Ctrl/Cmd+K anywhere (or use the header button) to jump to a page or record. */
 export function CommandPalette({ pages }: { pages: PaletteLink[] }) {
   const router = useRouter();
-  const { canView } = useAuth();
+  const { canView, isAdmin } = useAuth();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [records, setRecords] = useState<Records>(EMPTY);
@@ -128,8 +128,16 @@ export function CommandPalette({ pages }: { pages: PaletteLink[] }) {
           return [];
         }
       };
-      const [clients, invoices, audits, team, links] = await Promise.all([
-        run(seeClients, () =>
+      const [staffClients, adminClients, invoices, audits, team, links] = await Promise.all([
+        run(seeClients && !isAdmin, async () => {
+          // Staff find clients by searching (3+ letters, ten at most), never by browsing.
+          const { data, error } = await db.rpc("search_clients", { _q: q });
+          return {
+            data: (data ?? []).map((c: any) => ({ ...c, client_type: null })),
+            error,
+          };
+        }),
+        run(seeClients && isAdmin, () =>
           db
             .from("clients")
             .select(
@@ -174,14 +182,20 @@ export function CommandPalette({ pages }: { pages: PaletteLink[] }) {
         ),
       ]);
       if (cancelled) return;
-      setRecords({ clients, invoices, audits, team, links });
+      setRecords({
+        clients: [...staffClients, ...adminClients],
+        invoices,
+        audits,
+        team,
+        links,
+      });
       setLoading(false);
     }, 250);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [query, open, seeClients, seeInvoices, seeAudits, seeTeam]);
+  }, [query, open, seeClients, isAdmin, seeInvoices, seeAudits, seeTeam]);
 
   const go = (path: string) => {
     setOpen(false);
@@ -256,7 +270,15 @@ export function CommandPalette({ pages }: { pages: PaletteLink[] }) {
                     <CommandItem
                       key={c.id}
                       value={`client-${c.id}`}
-                      onSelect={() => go(`/clients/${c.id}`)}
+                      onSelect={async () => {
+                        if (!isAdmin) {
+                          const { error } = await (supabase as any).rpc("open_client", {
+                            _client_id: c.id,
+                          });
+                          if (error) return;
+                        }
+                        go(`/clients/${c.id}`);
+                      }}
                     >
                       <Users className="mr-2 h-4 w-4 text-muted-foreground" />
                       <span className="truncate">{clientDisplayName(c)}</span>

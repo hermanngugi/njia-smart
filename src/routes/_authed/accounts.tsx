@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { formatDate, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { ClientSelect } from "@/components/client-select";
 
 export const Route = createFileRoute("/_authed/accounts")({
   validateSearch: (s: Record<string, unknown>) =>
@@ -688,19 +689,12 @@ function AccountsPage() {
             </div>
             <div>
               <label className="text-xs font-medium">Client *</label>
-              <select
-                required
+              <ClientSelect
                 value={form.client_id}
-                onChange={(e) => setForm({ ...form, client_id: e.target.value })}
-                className="w-full h-9 px-2 border rounded-md bg-background text-sm"
-              >
-                <option value="">Select client…</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.company_name}
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => setForm({ ...form, client_id: id })}
+                emptyLabel="Select client…"
+                required
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -820,19 +814,12 @@ function AccountsPage() {
             </p>
             <div>
               <label className="text-xs font-medium">Client *</label>
-              <select
-                required
+              <ClientSelect
                 value={pay.client_id}
-                onChange={(e) => setPay({ ...pay, client_id: e.target.value, invoice_id: "" })}
-                className="w-full h-9 px-2 border rounded-md bg-background text-sm"
-              >
-                <option value="">Select client…</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.company_name}
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => setPay({ ...pay, client_id: id, invoice_id: "" })}
+                emptyLabel="Select client…"
+                required
+              />
             </div>
             <div>
               <label className="text-xs font-medium">Link to Invoice (optional)</label>

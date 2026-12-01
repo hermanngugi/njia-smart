@@ -10,6 +10,7 @@ import { CompletionInvoiceDialog } from "@/components/completion-invoice-dialog"
 import { daysFromToday, initials, shortDate } from "@/components/tax/tax-model";
 import { isDone, isInReview } from "@/lib/audit/guidance";
 import { useAuth } from "@/lib/auth";
+import { ClientSelect } from "@/components/client-select";
 
 const FILTERS = ["overdue", "due_soon", "in_review", "no_owner"] as const;
 type Chip = (typeof FILTERS)[number];
@@ -468,20 +469,13 @@ function AuditPage() {
             </div>
             <div>
               <label className="text-xs font-medium">Client *</label>
-              <select
-                required
+              <ClientSelect
                 value={form.client_id}
-                onChange={(e) => setForm({ ...form, client_id: e.target.value })}
-                className="mt-1 w-full h-9 px-3 rounded-md border bg-background text-sm"
-              >
-                <option value="">Select…</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.company_name}
-                  </option>
-                ))}
-                <option value="__new__">+ Add a new client…</option>
-              </select>
+                onChange={(id) => setForm({ ...form, client_id: id })}
+                emptyLabel="Select…"
+                extra={[{ value: "__new__", label: "+ Add a new client…" }]}
+                required
+              />
               {form.client_id === "__new__" && (
                 <input
                   required
@@ -569,18 +563,11 @@ function AuditPage() {
             </div>
             <div>
               <label className="text-xs font-medium">Client *</label>
-              <select
-                required
+              <ClientSelect
                 value={editRow.client_id}
-                onChange={(e) => setEditRow({ ...editRow, client_id: e.target.value })}
-                className="mt-1 w-full h-9 px-3 rounded-md border bg-background text-sm"
-              >
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.company_name}
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => setEditRow({ ...editRow, client_id: id })}
+                required
+              />
             </div>
             <div>
               <label className="text-xs font-medium">Title *</label>

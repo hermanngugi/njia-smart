@@ -19,7 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-export const Route = createFileRoute("/_authed/clients/")({ component: ClientsList });
+export const Route = createFileRoute("/_authed/clients/")({ component: ClientsPage });
 
 const STATUSES = [
   "not_started",
@@ -81,6 +81,100 @@ function ScrollAnimatedRow({
     >
       {children}
     </tr>
+  );
+}
+
+/** Directors and Admins browse the full list; everyone else finds a client by searching. */
+function ClientsPage() {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <ClientsList /> : <ClientsSearch />;
+}
+
+function ClientsSearch() {
+  const navigate = useNavigate();
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<{ id: string; company_name: string; kra_pin: string | null }[]>(
+    [],
+  );
+  const [searching, setSearching] = useState(false);
+  const term = q.trim();
+
+  useEffect(() => {
+    if (term.length < 3) {
+      setHits([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    let live = true;
+    const t = setTimeout(async () => {
+      const { data, error } = await (supabase as any).rpc("search_clients", { _q: term });
+      if (!live) return;
+      setSearching(false);
+      if (error) {
+        toast.error(error.message);
+        setHits([]);
+      } else setHits(data ?? []);
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [term]);
+
+  async function openClient(id: string) {
+    const { error } = await (supabase as any).rpc("open_client", { _client_id: id });
+    if (error) return toast.error(error.message);
+    navigate({ to: "/clients/$id", params: { id } });
+  }
+
+  return (
+    <div className="space-y-4 max-w-2xl">
+      <div>
+        <h1 className="text-2xl font-bold">Clients</h1>
+        <p className="text-sm text-muted-foreground">
+          Client details are confidential. Search for the client you are working on to open it.
+        </p>
+      </div>
+      <div className="relative">
+        <Search className="h-4 w-4 absolute left-3 top-3 text-muted-foreground" />
+        <input
+          autoFocus
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Type a client name or KRA PIN…"
+          className="w-full h-10 pl-9 pr-3 rounded-md border bg-background text-sm"
+          aria-label="Search clients"
+        />
+      </div>
+      {term.length < 3 && (
+        <p className="text-sm text-muted-foreground">Type at least 3 letters to search.</p>
+      )}
+      {searching && <p className="text-sm text-muted-foreground">Searching…</p>}
+      {!searching && term.length >= 3 && hits.length === 0 && (
+        <p className="text-sm text-muted-foreground">No matching client.</p>
+      )}
+      {hits.length > 0 && (
+        <ul className="bg-card border rounded-lg divide-y overflow-hidden">
+          {hits.map((h) => (
+            <li key={h.id}>
+              <button
+                onClick={() => void openClient(h.id)}
+                className="w-full flex justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-muted/50"
+              >
+                <span className="font-medium truncate">{h.company_name}</span>
+                {h.kra_pin && <span className="text-xs text-muted-foreground">{h.kra_pin}</span>}
+              </button>
+            </li>
+          ))}
+          {hits.length === 10 && (
+            <li className="px-4 py-2 text-xs text-muted-foreground">
+              Showing 10. Type more to narrow it down.
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
   );
 }
 
