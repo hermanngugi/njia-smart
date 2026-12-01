@@ -20,6 +20,7 @@ export type Month = {
   withDue: number; // completed items that had a due date
   onTime: number; // of those, done by the original due date
   sentBack: number;
+  open: number; // recorded and unfinished at month end (today if current)
   overdue: number; // past the original due date and unfinished at month end (today if current)
 };
 
@@ -80,6 +81,13 @@ export function monthly(
       withDue: dated.length,
       onTime: dated.filter((i) => i.doneDay! <= i.original_due!).length,
       sentBack: sent.filter((m) => m === month).length,
+      open: hasData
+        ? done.filter((i) =>
+            month === today.slice(0, 7)
+              ? !i.doneDay
+              : nairobiDay(i.created_at) < asAt && (!i.doneDay || i.doneDay >= asAt),
+          ).length
+        : 0,
       overdue: hasData
         ? done.filter(
             (i) =>
@@ -90,11 +98,4 @@ export function monthly(
         : 0,
     };
   });
-}
-
-/** Average of the earlier months that have data, or null if none do. */
-export function baseline(months: Month[], pick: (m: Month) => number): number | null {
-  const usable = months.filter((m) => m.hasData);
-  if (!usable.length) return null;
-  return Math.round((usable.reduce((n, m) => n + pick(m), 0) / usable.length) * 10) / 10;
 }

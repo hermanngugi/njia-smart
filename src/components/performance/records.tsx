@@ -13,7 +13,7 @@ import {
   addDays,
   type Person,
 } from "@/components/work/shared";
-import { AREAS, WorkTypeSelect, type WorkType } from "@/components/work/work-types";
+import { WorkTypeSelect, type WorkType } from "@/components/work/work-types";
 
 type Item = {
   source: string;
@@ -73,16 +73,19 @@ export function Records({
   types,
   userId,
   isDirector,
+  month,
+  area,
+  person,
 }: {
   people: Person[];
   types: WorkType[];
   userId: string;
   isDirector: boolean;
+  month: string;
+  area: string;
+  person: string; // "" everyone, "none" unowned
 }) {
-  const [view, setView] = useState<"open" | "completed">("completed");
-  const [month, setMonth] = useState(() => nairobiToday().slice(0, 7));
-  const [person, setPerson] = useState("");
-  const [area, setArea] = useState("");
+  const [view, setView] = useState<"open" | "completed">("open");
   const [gap, setGap] = useState("");
   const [data, setData] = useState({ key: "", items: [] as Item[] });
   const [shown, setShown] = useState(PAGE);
@@ -121,13 +124,11 @@ export function Records({
   const loading = data.key !== query;
   const items = (loading ? [] : data.items).filter(
     (i) =>
-      (!person || i.owner_id === person) &&
+      (!person || (person === "none" ? !i.owner_id : i.owner_id === person)) &&
       (!area || i.area === area) &&
-      (gap !== "owner" || !i.owner_id) &&
       (gap !== "type" || !i.work_type_id) &&
       (gap !== "late" || isLate(i)),
   );
-  const points = items.reduce((n, i) => n + Number(i.points ?? 0), 0);
 
   return (
     <div className="space-y-3">
@@ -138,43 +139,8 @@ export function Records({
           value={view}
           onChange={(e) => setView(e.target.value as "open" | "completed")}
         >
-          <option value="completed">Completed</option>
-          <option value="open">Open</option>
-        </select>
-        {view === "completed" && (
-          <input
-            type="month"
-            aria-label="Month"
-            className={`${FIELD} !w-auto`}
-            value={month}
-            onChange={(e) => e.target.value && setMonth(e.target.value)}
-          />
-        )}
-        <select
-          className={`${FIELD} !w-auto`}
-          aria-label="Person"
-          value={person}
-          onChange={(e) => setPerson(e.target.value)}
-        >
-          <option value="">Everyone</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.full_name}
-            </option>
-          ))}
-        </select>
-        <select
-          className={`${FIELD} !w-auto`}
-          aria-label="Area"
-          value={area}
-          onChange={(e) => setArea(e.target.value)}
-        >
-          <option value="">All areas</option>
-          {Object.entries(AREAS).map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
+          <option value="open">Open now</option>
+          <option value="completed">Completed in the month</option>
         </select>
         <select
           className={`${FIELD} !w-auto`}
@@ -183,15 +149,12 @@ export function Records({
           onChange={(e) => setGap(e.target.value)}
         >
           <option value="">All records</option>
-          <option value="owner">No owner</option>
           <option value="type">No work type</option>
           <option value="late">Past original due date</option>
         </select>
       </div>
       <p className="text-sm text-muted-foreground">
-        {loading
-          ? "Loading…"
-          : `${items.length} record${items.length === 1 ? "" : "s"}${view === "completed" ? ` · ${points} points` : ""}`}
+        {loading ? "Loading…" : `${items.length} record${items.length === 1 ? "" : "s"}`}
       </p>
       <div className={`${CARD} !py-0`}>
         <ul className="divide-y">
@@ -209,7 +172,7 @@ export function Records({
                     <span className="block text-xs text-muted-foreground">
                       {[
                         SOURCES[i.source],
-                        nameOf(i.owner_id),
+                        person ? null : nameOf(i.owner_id),
                         types.find((t) => t.id === i.work_type_id)?.name ?? "No work type",
                         i.source === "task" && i.created_by === i.owner_id ? "Self-given" : null,
                       ]

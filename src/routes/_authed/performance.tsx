@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { Catalogue } from "@/components/performance/catalogue";
-import { Records } from "@/components/performance/records";
-import { Trends } from "@/components/performance/trends";
+import { Overview } from "@/components/performance/overview";
 import { all, db, type Person } from "@/components/work/shared";
 import { useWorkTypes } from "@/components/work/work-types";
 
@@ -23,7 +22,7 @@ function PerformancePage() {
 }
 
 function Performance({ userId, isDirector }: { userId: string; isDirector: boolean }) {
-  const [tab, setTab] = useState<"trends" | "records" | "types">("trends");
+  const [tab, setTab] = useState<"overview" | "types">("overview");
   const [people, setPeople] = useState<Person[]>([]);
   const { types, reload } = useWorkTypes();
   useEffect(() => {
@@ -37,14 +36,13 @@ function Performance({ userId, isDirector }: { userId: string; isDirector: boole
       <div>
         <h1 className="text-2xl font-bold">Performance</h1>
         <p className="text-sm text-muted-foreground">
-          Work records and points. Scores are not calculated yet.
+          Monthly summary. Scores are not calculated yet.
         </p>
       </div>
       <div className="flex gap-1.5">
         {(
           [
-            ["trends", "Trends"],
-            ["records", "Work records"],
+            ["overview", "Overview"],
             ["types", "Work types and points"],
           ] as const
         ).map(([k, label]) => (
@@ -57,10 +55,8 @@ function Performance({ userId, isDirector }: { userId: string; isDirector: boole
           </button>
         ))}
       </div>
-      {tab === "trends" ? (
-        <Trends people={people} />
-      ) : tab === "records" ? (
-        <Records people={people} types={types} userId={userId} isDirector={isDirector} />
+      {tab === "overview" ? (
+        <Overview people={people} types={types} userId={userId} isDirector={isDirector} />
       ) : (
         <Catalogue types={types} isDirector={isDirector} reload={reload} />
       )}
