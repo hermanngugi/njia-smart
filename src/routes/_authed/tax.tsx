@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
 import { todayNairobi } from "@/lib/tax-period";
 import { Overview } from "@/components/tax/overview";
+import { Queue } from "@/components/tax/queue";
 import { Annual } from "@/components/tax/annual";
 import { FilingPanel } from "@/components/tax/filing-panel";
 import { useTaxData } from "@/components/tax/use-tax-data";
@@ -15,7 +16,12 @@ const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 export const Route = createFileRoute("/_authed/tax")({
   validateSearch: (s: Record<string, unknown>) =>
     optionalSearch({
-      view: s.view === "annual" ? ("annual" as const) : undefined,
+      view:
+        s.view === "annual"
+          ? ("annual" as const)
+          : s.view === "matrix"
+            ? ("matrix" as const)
+            : undefined,
       type: str(s.type),
       status: STATUSES.find((x) => x === s.status),
       owner: str(s.owner),
@@ -45,7 +51,7 @@ function TaxPage() {
   const data = useTaxData();
   const [version, setVersion] = useState(0);
 
-  const view = search.view ?? "overview";
+  const view = search.view ?? "queue";
   const year = search.year ?? todayNairobi().slice(0, 4);
   const filters: TaxFilters = {
     type: search.type,
@@ -74,7 +80,8 @@ function TaxPage() {
         <div className="inline-flex rounded-md border p-0.5 bg-muted/40" role="tablist">
           {(
             [
-              ["overview", "Overview"],
+              ["queue", "Filing queue"],
+              ["matrix", "By client"],
               ["annual", "Annual records"],
             ] as const
           ).map(([key, label]) => (
@@ -82,7 +89,7 @@ function TaxPage() {
               key={key}
               role="tab"
               aria-selected={view === key}
-              onClick={() => setSearch({ view: key === "overview" ? undefined : key })}
+              onClick={() => setSearch({ view: key === "queue" ? undefined : key })}
               className={`px-3 py-1.5 text-sm rounded ${view === key ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"}`}
             >
               {label}
@@ -91,7 +98,16 @@ function TaxPage() {
         </div>
       </div>
 
-      {view === "overview" ? (
+      {view === "queue" ? (
+        <Queue
+          data={data}
+          filters={filters}
+          setFilters={setFilters}
+          userId={user?.id}
+          canEdit={canEdit}
+          onOpen={(id) => setSearch({ filing: id })}
+        />
+      ) : view === "matrix" ? (
         <Overview
           data={data}
           filters={filters}
