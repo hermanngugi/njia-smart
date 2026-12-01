@@ -117,9 +117,9 @@ export function chunk<T>(items: T[], size: number): T[][] {
 }
 
 /**
- * The true (KRA / agency) deadline for a filing, next to the internal due date.
+ * The KRA deadline for a filing, next to the internal due date.
  * Same month as the internal date unless the policy names a month (annual types).
- * Null when the policy has no true deadline set.
+ * Null when the policy has no KRA deadline set.
  */
 export function statutoryDate(dueDate?: string | null, policy?: any): string | null {
   const day = policy?.statutory_day;
