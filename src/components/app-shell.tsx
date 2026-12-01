@@ -27,6 +27,7 @@ import {
   PanelLeftOpen,
   X,
   ChevronDown,
+  NotebookPen,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -55,6 +56,7 @@ const NAV: { section: string; foldable?: boolean; links: NavLink[] }[] = [
       { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { to: "/clients", label: "Clients", icon: Users },
       { to: "/tasks", label: "Tasks", icon: ListTodo },
+      { to: "/work", label: "My Work", icon: NotebookPen },
       { to: "/calendar", label: "Calendar", icon: CalendarDays },
       { to: "/documents", label: "Documents", icon: FolderOpen },
       { to: "/chat", label: "Chat", icon: MessageSquare },
