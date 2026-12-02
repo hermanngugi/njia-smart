@@ -19,6 +19,9 @@ export const OFFLINE_CONFIG = {
     "work_type_points",
     "work_items",
     "work_item_events",
+    "appraisals",
+    "appraisal_events",
+    "appraisal_settings",
   ] as string[],
 
   /** Columns stripped from cached copies (never written to the device). */
