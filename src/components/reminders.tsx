@@ -44,6 +44,9 @@ function nextTime(from: string, repeat: Repeat) {
 /* Calendar events of type "Reminder" with a time also ring (today only). Whether
    one was snoozed or dismissed is remembered in this browser. */
 const CAL = "cal:";
+const TASK = "task:";
+/** Task deadlines ring at this hour on the day they are due. */
+const TASK_HOUR = "09:00";
 const CAL_KEY = "gk-cal-reminders";
 const today = () => {
   const d = new Date();
@@ -91,6 +94,7 @@ export function Reminders() {
   const [items, setItems] = useState<Reminder[]>([]);
   const [open, setOpen] = useState(false);
   const [cal, setCal] = useState<any[]>([]);
+  const [tasks, setTasks] = useState<any[]>([]);
   const [calTick, setCalTick] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
@@ -114,10 +118,22 @@ export function Reminders() {
       .not("event_time", "is", null);
     if (!error) setCal(data ?? []);
   }, [uid]);
+  const loadTasks = useCallback(async () => {
+    if (!uid) return;
+    const { data, error } = await db
+      .from("tasks")
+      .select("id, title, due_date, status")
+      .eq("assigned_to", uid)
+      .eq("due_date", today())
+      .not("status", "in", "(done,cancelled)");
+    if (!error) setTasks(data ?? []);
+  }, [uid]);
   useEffect(() => {
     void load();
     void loadCal();
-  }, [load, loadCal]);
+    void loadTasks();
+  }, [load, loadCal, loadTasks]);
+  useLiveRefresh(["tasks"], loadTasks, { enabled: !!user });
   useLiveRefresh(["calendar_events"], loadCal, { enabled: !!user });
   useLiveRefresh(["reminders"], load, { enabled: !!user, filter: `user_id=eq.${user?.id}` });
 
@@ -150,7 +166,20 @@ export function Reminders() {
       };
     })
     .filter((r) => r.snoozed_until !== "done");
-  const all = [...items, ...calItems];
+  const taskItems: Reminder[] = tasks
+    .map((t) => {
+      const key = `${TASK}${t.id}:${day}`;
+      return {
+        id: key,
+        title: `Task due today: ${t.title}`,
+        note: null,
+        remind_at: new Date(`${day}T${TASK_HOUR}:00`).toISOString(),
+        repeat: "none" as Repeat,
+        snoozed_until: calState_[key] ?? null,
+      };
+    })
+    .filter((r) => r.snoozed_until !== "done");
+  const all = [...items, ...calItems, ...taskItems];
   const due = all.filter((r) => ringsAt(r) <= now).sort((a, b) => ringsAt(a) - ringsAt(b));
   const ringing = due[0];
   const upcoming = all.filter((r) => ringsAt(r) > now);
@@ -165,7 +194,7 @@ export function Reminders() {
   }, [ringId]);
 
   async function update(id: string, patch: Record<string, unknown>) {
-    if (id.startsWith(CAL)) {
+    if (id.startsWith(CAL) || id.startsWith(TASK)) {
       const st = calState();
       st[id] = patch.done ? "done" : String(patch.snoozed_until ?? "");
       saveCalState(st);
@@ -301,8 +330,9 @@ export function Reminders() {
             <p className="text-xs text-muted-foreground">Nothing else is coming up.</p>
           )}
           <p className="text-xs text-muted-foreground">
-            Reminders, and calendar events of type Reminder with a time, ring while the system is
-            open. If it was closed, they ring when you open it. Only you can see them.
+            Reminders, and calendar events of type Reminder with a time, and tasks due today (from
+            9:00), ring while the system is open. If it was closed, they ring when you open it. Only
+            you can see them.
           </p>
         </ModalForm>
       )}
