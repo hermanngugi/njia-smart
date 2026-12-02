@@ -20,6 +20,7 @@ export const OFFLINE_CONFIG = {
     "work_items",
     "work_item_events",
     "appraisals",
+    "reminders",
     "appraisal_events",
     "appraisal_settings",
   ] as string[],

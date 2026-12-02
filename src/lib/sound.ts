@@ -85,3 +85,28 @@ export function playIctRequestSound(critical = false) {
     // Audio can be blocked until the user interacts with the page; notifications still appear.
   }
 }
+
+/** Repeating three-beep alarm for a reminder that is ringing. Call again to repeat it. */
+export function playAlarmSound() {
+  if (isSoundMuted()) return;
+  try {
+    const c = getCtx();
+    const now = c.currentTime;
+    [0, 0.25, 0.5].forEach((offset) => {
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = "square";
+      osc.frequency.value = 1040;
+      const start = now + offset;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(start);
+      osc.stop(start + 0.18);
+    });
+  } catch {
+    // Audio can fail before any user gesture has unlocked it — non-fatal.
+  }
+}
