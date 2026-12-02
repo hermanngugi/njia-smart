@@ -8,6 +8,10 @@ import { useAuth } from "@/lib/auth";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { ClientSelect } from "@/components/client-select";
 
+/** Local calendar date as YYYY-MM-DD (toISOString shifts it a day early east of UTC, e.g. Nairobi). */
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 export const Route = createFileRoute("/_authed/calendar")({ component: CalendarPage });
 
 const EVENT_TYPES = [
@@ -72,17 +76,18 @@ function CalendarPage() {
     days.push(new Date(year, month + 1, days.length - last.getDate() - startWeekday + 1));
 
   function eventsOn(d: Date) {
-    const dStr = d.toISOString().slice(0, 10);
+    const dStr = ymd(d);
     const customs = events
       .filter((e) => {
         if (e.event_date === dStr) return true;
         if (e.recurrence === "monthly") {
-          const ed = new Date(e.event_date);
-          return ed.getDate() === d.getDate();
+          return Number(e.event_date.slice(8, 10)) === d.getDate();
         }
         if (e.recurrence === "annual") {
-          const ed = new Date(e.event_date);
-          return ed.getDate() === d.getDate() && ed.getMonth() === d.getMonth();
+          return (
+            Number(e.event_date.slice(8, 10)) === d.getDate() &&
+            Number(e.event_date.slice(5, 7)) - 1 === d.getMonth()
+          );
         }
         return false;
       })
@@ -112,7 +117,7 @@ function CalendarPage() {
       data: {
         title: "",
         type: "reminder",
-        event_date: d.toISOString().slice(0, 10),
+        event_date: ymd(d),
         event_time: "",
         recurrence: "once",
         client_id: "",
@@ -312,7 +317,7 @@ function CalendarPage() {
             const isCurr = d.getMonth() === month;
             const today = d.toDateString() === new Date().toDateString();
             const evs = eventsOn(d);
-            const dateKey = d.toISOString().slice(0, 10);
+            const dateKey = ymd(d);
             const isExpanded = expandedDate === dateKey;
             return (
               <div
@@ -382,7 +387,7 @@ function CalendarPage() {
       {/* Phones: the tapped day opens here, full width, instead of inside a narrow cell. */}
       {expandedDate &&
         (() => {
-          const d = days.find((x) => x.toISOString().slice(0, 10) === expandedDate);
+          const d = days.find((x) => ymd(x) === expandedDate);
           return d ? (
             <div className="sm:hidden bg-card border rounded-lg overflow-hidden">
               {dayPanel(d, eventsOn(d), true)}
