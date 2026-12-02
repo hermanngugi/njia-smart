@@ -95,6 +95,7 @@ export function Reminders() {
   const [open, setOpen] = useState(false);
   const [cal, setCal] = useState<any[]>([]);
   const [tasks, setTasks] = useState<any[]>([]);
+  const [filings, setFilings] = useState<any[]>([]);
   const [calTick, setCalTick] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
@@ -120,13 +121,24 @@ export function Reminders() {
   }, [uid]);
   const loadTasks = useCallback(async () => {
     if (!uid) return;
-    const { data, error } = await db
-      .from("tasks")
-      .select("id, title, due_date, status")
-      .eq("assigned_to", uid)
-      .eq("due_date", today())
-      .not("status", "in", "(done,cancelled)");
-    if (!error) setTasks(data ?? []);
+    const [t, f] = await Promise.all([
+      db
+        .from("tasks")
+        .select("id, title, due_date")
+        .eq("assigned_to", uid)
+        .lte("due_date", today())
+        .not("status", "in", "(done,cancelled)")
+        .limit(500),
+      db
+        .from("tax_returns")
+        .select("id, return_type, due_date")
+        .eq("assigned_to", uid)
+        .lte("due_date", today())
+        .neq("status", "filed")
+        .limit(500),
+    ]);
+    if (!t.error) setTasks(t.data ?? []);
+    if (!f.error) setFilings(f.data ?? []);
   }, [uid]);
   useEffect(() => {
     void load();
@@ -134,6 +146,7 @@ export function Reminders() {
     void loadTasks();
   }, [load, loadCal, loadTasks]);
   useLiveRefresh(["tasks"], loadTasks, { enabled: !!user });
+  useLiveRefresh(["tax_returns"], loadTasks, { enabled: !!user });
   useLiveRefresh(["calendar_events"], loadCal, { enabled: !!user });
   useLiveRefresh(["reminders"], load, { enabled: !!user, filter: `user_id=eq.${user?.id}` });
 
@@ -166,19 +179,37 @@ export function Reminders() {
       };
     })
     .filter((r) => r.snoozed_until !== "done");
-  const taskItems: Reminder[] = tasks
-    .map((t) => {
-      const key = `${TASK}${t.id}:${day}`;
-      return {
-        id: key,
-        title: `Task due today: ${t.title}`,
-        note: null,
-        remind_at: new Date(`${day}T${TASK_HOUR}:00`).toISOString(),
-        repeat: "none" as Repeat,
-        snoozed_until: calState_[key] ?? null,
-      };
-    })
-    .filter((r) => r.snoozed_until !== "done");
+  const dueTasks = tasks.filter((t) => t.due_date === day);
+  const dueFilings = filings.filter((f) => f.due_date === day);
+  const overdueCount =
+    tasks.filter((t) => t.due_date < day).length + filings.filter((f) => f.due_date < day).length;
+  const mk = (key: string, title: string, note: string | null): Reminder => ({
+    id: key,
+    title,
+    note,
+    remind_at: new Date(`${day}T${TASK_HOUR}:00`).toISOString(),
+    repeat: "none",
+    snoozed_until: calState_[key] ?? null,
+  });
+  const taskItems: Reminder[] = [
+    ...dueTasks.map((t) => mk(`${TASK}${t.id}:${day}`, `Task due today: ${t.title}`, null)),
+    ...dueFilings.map((f) =>
+      mk(
+        `${TASK}filing-${f.id}:${day}`,
+        `${String(f.return_type).toUpperCase()} filing due today`,
+        null,
+      ),
+    ),
+    ...(overdueCount > 0
+      ? [
+          mk(
+            `${TASK}overdue:${day}`,
+            `${overdueCount} overdue ${overdueCount === 1 ? "item" : "items"}`,
+            "Tasks and filings assigned to you are past their due date. Open My Work to clear them.",
+          ),
+        ]
+      : []),
+  ].filter((r) => r.snoozed_until !== "done");
   const all = [...items, ...calItems, ...taskItems];
   const due = all.filter((r) => ringsAt(r) <= now).sort((a, b) => ringsAt(a) - ringsAt(b));
   const ringing = due[0];
@@ -330,9 +361,9 @@ export function Reminders() {
             <p className="text-xs text-muted-foreground">Nothing else is coming up.</p>
           )}
           <p className="text-xs text-muted-foreground">
-            Reminders, and calendar events of type Reminder with a time, and tasks due today (from
-            9:00), ring while the system is open. If it was closed, they ring when you open it. Only
-            you can see them.
+            Reminders, and calendar events of type Reminder with a time, and tasks and filings due
+            today and overdue work (from 9:00), ring while the system is open. If it was closed,
+            they ring when you open it. Only you can see them.
           </p>
         </ModalForm>
       )}
