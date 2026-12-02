@@ -1,7 +1,6 @@
 -- Completion times are set by the system, so scores cannot be changed by editing dates.
 -- Cancelling work is written to the work history so Directors can review it.
 
-begin;
 
 create or replace function private.guard_completion_time()
 returns trigger language plpgsql security definer set search_path to 'public' as $function$
@@ -46,7 +45,7 @@ alter table public.work_item_events add constraint work_item_events_kind_check
 do $$
 declare d text := pg_get_functiondef('private.sync_work_item(text,uuid,boolean)'::regprocedure);
 begin
-  if position('''cancelled'', null, null' in d) = 0 then
+  if position('''cancelled'', o.state' in d) = 0 then
     d := replace(d, '(o.owner_id is distinct from v_owner, ''owner_changed'', o.owner_id::text, v_owner::text, null)',
       '(o.owner_id is distinct from v_owner, ''owner_changed'', o.owner_id::text, v_owner::text, null),
       (s.cancelled and not o.cancelled, ''cancelled'', o.state, s.state, null)');
@@ -54,4 +53,3 @@ begin
   end if;
 end $$;
 
-commit;
