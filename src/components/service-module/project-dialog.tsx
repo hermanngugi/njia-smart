@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { STATUSES } from "./constants";
 import type { ServiceModuleCtx } from "./use-service-module";
+import { ClientSelect } from "@/components/client-select";
 
 export function ProjectDialog({ ctx }: { ctx: ServiceModuleCtx }) {
   const {
@@ -63,20 +64,11 @@ export function ProjectDialog({ ctx }: { ctx: ServiceModuleCtx }) {
                 </p>
               </div>
             )}
-            <select
+            <ClientSelect
               value={dialog.data.client_id}
-              onChange={(e) =>
-                setDialog({ ...dialog, data: { ...dialog.data, client_id: e.target.value } })
-              }
-              className="w-full h-9 px-3 rounded-md border bg-background text-sm"
-            >
-              <option value="">Select client…</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.company_name}
-                </option>
-              ))}
-            </select>
+              onChange={(id) => setDialog({ ...dialog, data: { ...dialog.data, client_id: id } })}
+              emptyLabel="Select client…"
+            />
             <input
               placeholder="Title *"
               value={dialog.data.title}

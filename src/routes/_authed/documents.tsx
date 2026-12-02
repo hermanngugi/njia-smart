@@ -6,6 +6,7 @@ import { Upload, Download, Trash2, FileText, X, Search } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { isOnline } from "@/lib/offline/status";
+import { ClientSelect } from "@/components/client-select";
 
 export const Route = createFileRoute("/_authed/documents")({ component: DocsPage });
 
@@ -333,20 +334,14 @@ function DocsPage() {
             className={inputClass + " pl-9"}
           />
         </div>
-        <select
+        <ClientSelect
           value={filterClient}
-          onChange={(event) => setFilterClient(event.target.value)}
-          className={inputClass + " sm:max-w-xs"}
-          aria-label="Show documents for"
-        >
-          <option value="">All documents</option>
-          <option value="__internal__">Internal (GK)</option>
-          {clients.map((client) => (
-            <option key={client.id} value={client.id}>
-              {client.company_name}
-            </option>
-          ))}
-        </select>
+          onChange={(id) => setFilterClient(id)}
+          emptyLabel="All documents"
+          extra={[{ value: "__internal__", label: "Internal (GK)" }]}
+          ariaLabel="Show documents for"
+          className="sm:max-w-xs"
+        />
       </div>
 
       <ul className="divide-y rounded-lg border bg-card">
@@ -425,18 +420,11 @@ function DocsPage() {
             />
             <label className="block text-xs text-muted-foreground">
               For
-              <select
+              <ClientSelect
                 value={clientId}
-                onChange={(event) => setClientId(event.target.value)}
-                className={inputClass + " mt-1 text-foreground"}
-              >
-                <option value="">Internal (GK)</option>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.company_name}
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => setClientId(id)}
+                emptyLabel="Internal (GK)"
+              />
             </label>
             <input
               value={title}

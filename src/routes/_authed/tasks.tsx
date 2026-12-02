@@ -22,6 +22,7 @@ import { ReasonDialog } from "@/components/task-workspace/reason-dialog";
 import { useWorkTypes, WorkTypeSelect } from "@/components/work/work-types";
 import { TeamView } from "@/components/task-workspace/team-view";
 import { WaitingOnClientDialog } from "@/components/task-workspace/waiting-on-client-dialog";
+import { ClientSelect } from "@/components/client-select";
 
 export const Route = createFileRoute("/_authed/tasks")({
   component: TasksPage,
@@ -340,6 +341,11 @@ function TasksPage() {
           className={`font-medium hover:text-primary text-left ${t.status === "cancelled" ? "line-through" : ""}`}
         >
           {t.title}
+          {collabTaskIds.has(t.id) && t.assigned_to !== user?.id && (
+            <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full border align-middle text-muted-foreground">
+              Collaborating
+            </span>
+          )}
         </button>
         <div className="text-[11px] text-muted-foreground">
           {[
@@ -669,19 +675,11 @@ function TasksPage() {
             </button>
             {more && (
               <div className="space-y-3">
-                <select
+                <ClientSelect
                   value={form.client_id}
-                  onChange={(e) => setForm({ ...form, client_id: e.target.value })}
-                  className={FIELD}
-                  aria-label="Client"
-                >
-                  <option value="">No client</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.company_name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(id) => setForm({ ...form, client_id: id })}
+                  emptyLabel="No client"
+                />
                 <select
                   value={form.priority}
                   onChange={(e) => setForm({ ...form, priority: e.target.value })}
