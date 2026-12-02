@@ -88,5 +88,8 @@
     "preview": "vite preview"
   },
   "sideEffects": false,
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "ws": "8.23.1"
+  }
 }
