@@ -41,6 +41,38 @@ function nextTime(from: string, repeat: Repeat) {
   return d.toISOString();
 }
 
+/* Calendar events of type "Reminder" with a time also ring (today only). Whether
+   one was snoozed or dismissed is remembered in this browser. */
+const CAL = "cal:";
+const CAL_KEY = "gk-cal-reminders";
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+function calState(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(CAL_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+function saveCalState(st: Record<string, string>) {
+  try {
+    const day = today();
+    for (const k of Object.keys(st)) if (!k.endsWith(`:${day}`)) delete st[k];
+    localStorage.setItem(CAL_KEY, JSON.stringify(st));
+  } catch {
+    /* storage unavailable: the reminder just may ring again */
+  }
+}
+/** Does this calendar event fall on the given YYYY-MM-DD? */
+function occursOn(e: any, day: string) {
+  if (e.event_date === day) return true;
+  if (e.recurrence === "monthly") return e.event_date.slice(8, 10) === day.slice(8, 10);
+  if (e.recurrence === "annual") return e.event_date.slice(5, 10) === day.slice(5, 10);
+  return false;
+}
+
 /** A date-time box value (local time) for a moment from now. */
 function localInput(plusMinutes = 0) {
   const d = new Date(Date.now() + plusMinutes * 60000);
@@ -58,6 +90,8 @@ export function Reminders() {
   const uid = user?.id;
   const [items, setItems] = useState<Reminder[]>([]);
   const [open, setOpen] = useState(false);
+  const [cal, setCal] = useState<any[]>([]);
+  const [calTick, setCalTick] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ title: "", note: "", at: "", repeat: "none" as Repeat });
@@ -71,9 +105,20 @@ export function Reminders() {
       .order("remind_at");
     if (!error) setItems(data ?? []);
   }, [uid]);
+  const loadCal = useCallback(async () => {
+    if (!uid) return;
+    const { data, error } = await db
+      .from("calendar_events")
+      .select("id, title, notes, event_date, event_time, recurrence, created_by, assigned_to")
+      .eq("type", "reminder")
+      .not("event_time", "is", null);
+    if (!error) setCal(data ?? []);
+  }, [uid]);
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadCal();
+  }, [load, loadCal]);
+  useLiveRefresh(["calendar_events"], loadCal, { enabled: !!user });
   useLiveRefresh(["reminders"], load, { enabled: !!user, filter: `user_id=eq.${user?.id}` });
 
   // Check the clock every few seconds, and straight away when the tab comes back.
@@ -87,9 +132,28 @@ export function Reminders() {
     };
   }, []);
 
-  const due = items.filter((r) => ringsAt(r) <= now).sort((a, b) => ringsAt(a) - ringsAt(b));
+  const day = today();
+  const calState_ = calState();
+  void calTick;
+  const calItems: Reminder[] = cal
+    .filter((e) => (e.created_by === uid || e.assigned_to === uid) && occursOn(e, day))
+    .map((e) => {
+      const key = `${CAL}${e.id}:${day}`;
+      const at = new Date(`${day}T${String(e.event_time).slice(0, 5)}:00`).toISOString();
+      return {
+        id: key,
+        title: e.title,
+        note: e.notes,
+        remind_at: at,
+        repeat: "none" as Repeat,
+        snoozed_until: calState_[key] ?? null,
+      };
+    })
+    .filter((r) => r.snoozed_until !== "done");
+  const all = [...items, ...calItems];
+  const due = all.filter((r) => ringsAt(r) <= now).sort((a, b) => ringsAt(a) - ringsAt(b));
   const ringing = due[0];
-  const upcoming = items.filter((r) => ringsAt(r) > now);
+  const upcoming = all.filter((r) => ringsAt(r) > now);
 
   // Ring every few seconds while a reminder is waiting.
   const ringId = ringing?.id;
@@ -101,6 +165,14 @@ export function Reminders() {
   }, [ringId]);
 
   async function update(id: string, patch: Record<string, unknown>) {
+    if (id.startsWith(CAL)) {
+      const st = calState();
+      st[id] = patch.done ? "done" : String(patch.snoozed_until ?? "");
+      saveCalState(st);
+      setCalTick((n) => n + 1);
+      setNow(Date.now());
+      return;
+    }
     setBusy(true);
     const { error } = await db.from("reminders").update(patch).eq("id", id);
     if (error) toast.error(error.message);
@@ -152,9 +224,9 @@ export function Reminders() {
         className="relative p-2 rounded-md hover:bg-muted text-muted-foreground"
       >
         <AlarmClock className="h-4 w-4" />
-        {items.length > 0 && (
+        {all.length > 0 && (
           <span className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] leading-4 text-center">
-            {items.length}
+            {all.length}
           </span>
         )}
       </button>
@@ -229,8 +301,8 @@ export function Reminders() {
             <p className="text-xs text-muted-foreground">Nothing else is coming up.</p>
           )}
           <p className="text-xs text-muted-foreground">
-            Reminders ring while the system is open. If it was closed, they ring when you open it.
-            Only you can see them.
+            Reminders, and calendar events of type Reminder with a time, ring while the system is
+            open. If it was closed, they ring when you open it. Only you can see them.
           </p>
         </ModalForm>
       )}
