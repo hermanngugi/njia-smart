@@ -3,7 +3,8 @@
    - pages (HTML): network-first, falls back to the saved copy
    - fonts/images: stale-while-revalidate
    Data (Supabase) is handled inside the app, not here. */
-const V = "v1";
+// Bumped to v2 so every device drops the old saved pages/assets and picks up the current build.
+const V = "v2";
 const PAGES = "naha-pages-" + V;
 const ASSETS = "naha-assets-" + V;
 const FONTS = "naha-fonts-" + V;
@@ -49,18 +50,23 @@ async function swr(name, req) {
     .catch(() => hit);
   return hit || net;
 }
-async function page(req) {
+async function page(e) {
+  const req = e.request;
   const c = await caches.open(PAGES);
   const key = pageKey(req.url);
-  const net = fetch(req);
-  try {
-    const res = await Promise.race([
-      net,
-      new Promise((_, rej) => setTimeout(() => rej(new Error("slow")), 4000)),
-    ]);
+  // Save the fresh page whenever it arrives, even if we already answered from the saved copy
+  // because the network was slow. Otherwise a slow connection keeps serving an old build forever.
+  const net = fetch(req).then((res) => {
     if (res.ok && (res.headers.get("content-type") || "").includes("text/html"))
       c.put(key, res.clone());
     return res;
+  });
+  e.waitUntil(net.catch(() => {}));
+  try {
+    return await Promise.race([
+      net,
+      new Promise((_, rej) => setTimeout(() => rej(new Error("slow")), 4000)),
+    ]);
   } catch (err) {
     const hit = await c.match(key);
     if (hit) return hit;
@@ -92,7 +98,7 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (req.mode === "navigate") {
-    e.respondWith(page(req));
+    e.respondWith(page(e));
     return;
   }
   if (["image", "font", "style", "script"].includes(req.destination))
