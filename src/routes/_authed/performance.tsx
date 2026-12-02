@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
+import { Appraisals } from "@/components/performance/appraisals";
 import { Catalogue } from "@/components/performance/catalogue";
 import { Overview } from "@/components/performance/overview";
 import { all, db, type Person } from "@/components/work/shared";
@@ -22,7 +23,7 @@ function PerformancePage() {
 }
 
 function Performance({ userId, isDirector }: { userId: string; isDirector: boolean }) {
-  const [tab, setTab] = useState<"overview" | "types">("overview");
+  const [tab, setTab] = useState<"overview" | "appraisals" | "types">("overview");
   const [people, setPeople] = useState<Person[]>([]);
   const { types, reload } = useWorkTypes();
   useEffect(() => {
@@ -35,14 +36,13 @@ function Performance({ userId, isDirector }: { userId: string; isDirector: boole
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Performance</h1>
-        <p className="text-sm text-muted-foreground">
-          Monthly summary. Scores are not calculated yet.
-        </p>
+        <p className="text-sm text-muted-foreground">Monthly summary and quarterly appraisals.</p>
       </div>
       <div className="flex gap-1.5">
         {(
           [
             ["overview", "Overview"],
+            ["appraisals", "Appraisals"],
             ["types", "Work types and points"],
           ] as const
         ).map(([k, label]) => (
@@ -55,11 +55,11 @@ function Performance({ userId, isDirector }: { userId: string; isDirector: boole
           </button>
         ))}
       </div>
-      {tab === "overview" ? (
+      {tab === "overview" && (
         <Overview people={people} types={types} userId={userId} isDirector={isDirector} />
-      ) : (
-        <Catalogue types={types} isDirector={isDirector} reload={reload} />
       )}
+      {tab === "appraisals" && <Appraisals isDirector={isDirector} />}
+      {tab === "types" && <Catalogue types={types} isDirector={isDirector} reload={reload} />}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { DailySummary, RecentSummaries } from "@/components/work/daily-summary";
 import { MyLog } from "@/components/work/my-log";
+import { MyScores } from "@/components/work/my-scores";
 import { ReviewQueue } from "@/components/work/review-queue";
 import { Targets } from "@/components/work/targets";
 import {
@@ -149,6 +150,7 @@ function WorkPage() {
       </div>
       {tab === "log" && (
         <>
+          <MyScores userId={user.id} />
           <MyLog
             logs={logs}
             targets={targets}
@@ -183,7 +185,8 @@ function WorkPage() {
       )}
       {tab === "targets" && isAdmin && (
         <Targets
-          people={data.people}
+          // Nobody sets their own targets.
+          people={data.people.filter((p) => p.id !== user.id)}
           logs={logs}
           targets={targets}
           month={month}
