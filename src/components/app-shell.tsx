@@ -40,6 +40,7 @@ import { useChatUnreadCount } from "@/hooks/use-chat-unread-count";
 import { useChatDelivery } from "@/hooks/use-chat-delivery";
 import { useNotificationSound } from "@/hooks/use-notification-sound";
 import { SoundToggle } from "./sound-toggle";
+import { Reminders } from "./reminders";
 import { OfflineIndicator } from "./offline-indicator";
 import { ThemeToggle } from "./theme-toggle";
 import { pendingChangeCount } from "@/lib/offline";
@@ -315,6 +316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <CommandPalette pages={pages} />
             <ThemeToggle />
             <OfflineIndicator paths={pages.map((l) => l.to)} />
+            <Reminders />
             <SoundToggle />
             <NotificationBell />
           </div>
