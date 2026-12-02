@@ -85,7 +85,7 @@ export function Records({
   area: string;
   person: string; // "" everyone, "none" unowned
 }) {
-  const [view, setView] = useState<"open" | "completed">("open");
+  const [view, setView] = useState<"open" | "completed" | "cancelled">("open");
   const [gap, setGap] = useState("");
   const [data, setData] = useState({ key: "", items: [] as Item[] });
   const [shown, setShown] = useState(PAGE);
@@ -100,14 +100,20 @@ export function Records({
     const [first, last] = monthRange(month);
     try {
       const items = await all<Item>(() => {
-        const q = db.from("work_items").select("*").is("removed_at", null).eq("cancelled", false);
+        const q = db
+          .from("work_items")
+          .select("*")
+          .is("removed_at", null)
+          .eq("cancelled", view === "cancelled");
         const filtered =
-          view === "open"
-            ? q.is("completed_at", null).order("current_due", { nullsFirst: false })
-            : q
-                .gte("completed_at", `${first}T00:00:00+03:00`)
-                .lt("completed_at", `${addDays(last, 1)}T00:00:00+03:00`)
-                .order("completed_at", { ascending: false });
+          view === "cancelled"
+            ? q.order("updated_at", { ascending: false })
+            : view === "open"
+              ? q.is("completed_at", null).order("current_due", { nullsFirst: false })
+              : q
+                  .gte("completed_at", `${first}T00:00:00+03:00`)
+                  .lt("completed_at", `${addDays(last, 1)}T00:00:00+03:00`)
+                  .order("completed_at", { ascending: false });
         return filtered.order("source").order("source_id");
       });
       if (run === latest.current) setData({ key: query, items });
@@ -137,10 +143,11 @@ export function Records({
           className={`${FIELD} !w-auto`}
           aria-label="Open or completed"
           value={view}
-          onChange={(e) => setView(e.target.value as "open" | "completed")}
+          onChange={(e) => setView(e.target.value as "open" | "completed" | "cancelled")}
         >
           <option value="open">Open now</option>
           <option value="completed">Completed in the month</option>
+          <option value="cancelled">Cancelled</option>
         </select>
         <select
           className={`${FIELD} !w-auto`}
