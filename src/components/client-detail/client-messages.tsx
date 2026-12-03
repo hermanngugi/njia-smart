@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { supabase } from "@/integrations/supabase/client";
 import {
   deleteClientMessageDraft,
   listClientMessages,
@@ -151,24 +152,37 @@ export function ClientMessages({
   const [busy, setBusy] = useState<"save" | "send" | null>(null);
   const [open, setOpen] = useState<string | null>(null);
 
+  // Tax-obligation contacts (iTax, NSSF, SHA…) are also people we write to.
+  const [obligationContacts, setObligationContacts] = useState<typeof contacts>([]);
+  useEffect(() => {
+    supabase
+      .from("client_obligation_contacts")
+      .select("name, email, tax_type")
+      .eq("client_id", clientId)
+      .then(({ data }) =>
+        setObligationContacts((data ?? []).map((c: any) => ({ name: c.name, email: c.email, role: c.tax_type?.toUpperCase() }))),
+      );
+  }, [clientId]);
+  const allContacts = useMemo(() => [...contacts, ...obligationContacts], [contacts, obligationContacts]);
+
   const suggestions = useMemo(() => {
     const out: { email: string; label: string }[] = [];
     if (clientEmail) out.push({ email: clientEmail.toLowerCase(), label: clientEmail });
-    for (const c of contacts) {
+    for (const c of allContacts) {
       if (c.email && !out.some((o) => o.email === c.email!.toLowerCase()))
         out.push({ email: c.email.toLowerCase(), label: c.name ? `${c.name}${c.role ? ` (${c.role})` : ""}` : c.email });
     }
     return out;
-  }, [clientEmail, contacts]);
+  }, [clientEmail, allContacts]);
 
   /** Who the greeting addresses: the contact behind the first "To" address, else the client. */
   const greetingName = useCallback(
     (to: string[]) => {
       const first = to[0]?.toLowerCase();
-      const c = first ? contacts.find((x) => x.email?.toLowerCase() === first) : undefined;
+      const c = first ? allContacts.find((x) => x.email?.toLowerCase() === first) : undefined;
       return c?.name?.trim() || clientName;
     },
-    [contacts, clientName],
+    [allContacts, clientName],
   );
 
   /** Swap the name in an existing "Dear …," opening line, leaving the rest of the message alone. */

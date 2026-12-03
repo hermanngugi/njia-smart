@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Eye, EyeOff, Save, Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Save, Plus, Trash2, Pencil, Check, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -21,6 +21,8 @@ export function ObligationContacts({
   const [newContact, setNewContact] = useState({ name: "", email: "", phone: "" });
   const [open, setOpen] = useState(false);
   const [canUseLogin, setCanUseLogin] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [edit, setEdit] = useState({ name: "", email: "", phone: "" });
 
   async function load() {
     const [l, c] = await Promise.all([
@@ -70,6 +72,28 @@ export function ObligationContacts({
     if (error) toast.error(error.message);
     else {
       setNewContact({ name: "", email: "", phone: "" });
+      load();
+    }
+  }
+
+  async function saveEdit() {
+    if (!edit.name.trim()) {
+      toast.error("Contact name required");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase
+      .from("client_obligation_contacts")
+      .update({
+        name: edit.name.trim(),
+        email: edit.email.trim() || null,
+        phone: edit.phone.trim() || null,
+      })
+      .eq("id", editId!);
+    setBusy(false);
+    if (error) toast.error(error.message);
+    else {
+      setEditId(null);
       load();
     }
   }
@@ -142,27 +166,69 @@ export function ObligationContacts({
               <p className="text-xs text-muted-foreground mb-2">No contacts added yet.</p>
             )}
             <div className="space-y-1 mb-2">
-              {contacts.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between text-sm bg-muted/30 rounded px-2 py-1"
-                >
-                  <span>
-                    {c.name}{" "}
-                    <span className="text-xs text-muted-foreground">
-                      {c.email} {c.phone && `· ${c.phone}`}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeContact(c.id)}
-                    className="text-muted-foreground hover:text-destructive p-1"
-                    aria-label="Remove contact"
+              {contacts.map((c) =>
+                editId === c.id ? (
+                  <div key={c.id} className="grid sm:grid-cols-4 gap-2 bg-muted/30 rounded p-2">
+                    <Input
+                      placeholder="Name"
+                      value={edit.name}
+                      onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+                    />
+                    <Input
+                      placeholder="Email"
+                      value={edit.email}
+                      onChange={(e) => setEdit({ ...edit, email: e.target.value })}
+                    />
+                    <Input
+                      placeholder="Phone"
+                      value={edit.phone}
+                      onChange={(e) => setEdit({ ...edit, phone: e.target.value })}
+                    />
+                    <div className="flex gap-1">
+                      <Button size="sm" onClick={saveEdit} disabled={busy}>
+                        <Check className="h-3.5 w-3.5 mr-1" />
+                        Save
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setEditId(null)} aria-label="Cancel">
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={c.id}
+                    className="flex items-center justify-between text-sm bg-muted/30 rounded px-2 py-1"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
+                    <span>
+                      {c.name}{" "}
+                      <span className="text-xs text-muted-foreground">
+                        {c.email} {c.phone && `· ${c.phone}`}
+                      </span>
+                    </span>
+                    <span className="flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditId(c.id);
+                          setEdit({ name: c.name ?? "", email: c.email ?? "", phone: c.phone ?? "" });
+                        }}
+                        className="text-muted-foreground hover:text-foreground p-1"
+                        aria-label="Edit contact"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeContact(c.id)}
+                        className="text-muted-foreground hover:text-destructive p-1"
+                        aria-label="Remove contact"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  </div>
+                ),
+              )}
             </div>
             <div className="grid sm:grid-cols-4 gap-2">
               <Input
