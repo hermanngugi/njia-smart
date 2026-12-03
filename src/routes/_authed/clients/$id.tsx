@@ -8,9 +8,12 @@ import { AddRecordDialog } from "@/components/client-detail/add-record-dialog";
 export const Route = createFileRoute("/_authed/clients/$id")({
   // Optional deep link: ?tab=Tax&obligation=vat opens that tab and scrolls to
   // that obligation (used by the assignee chip on the Tax pages).
-  validateSearch: (s: Record<string, unknown>): { tab?: string; obligation?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { tab?: string; obligation?: string; compose?: string; ref?: string } => ({
     ...(typeof s.tab === "string" ? { tab: s.tab } : {}),
     ...(typeof s.obligation === "string" ? { obligation: s.obligation } : {}),
+    // ?compose=receipt&ref=<payment id> opens a filled email draft in the Messages tab.
+    ...(typeof s.compose === "string" ? { compose: s.compose } : {}),
+    ...(typeof s.ref === "string" ? { ref: s.ref } : {}),
   }),
   component: ClientDetail,
 });

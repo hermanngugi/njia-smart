@@ -6,7 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { formatDate } from "@/lib/format";
 import { TABS } from "./constants";
 
-export function useClientDetail(id: string, search: { tab?: string; obligation?: string }) {
+export function useClientDetail(id: string, search: { tab?: string; obligation?: string; compose?: string; ref?: string }) {
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
   // Only directors and admins may add or stop a client's tax obligations (the database enforces the same).
