@@ -32,8 +32,9 @@ export function TaskAssignedPopup() {
 
   async function loadPending() {
     if (!user) return;
-    // Only recent ones, so switching this on doesn't flood people with old unread items.
-    const since = new Date(Date.now() - 3 * 86400000).toISOString();
+    // Anything from the last month that hasn't been acknowledged, so tasks sent while
+    // someone was away (leave, weekends) still pop up when they log in.
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
     const { data } = await supabase
       .from("notifications")
       .select("*")
@@ -111,7 +112,13 @@ export function TaskAssignedPopup() {
         if (!o) acknowledge(false);
       }}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent
+        className="max-w-lg"
+        // Stays up until acknowledged: clicking outside or pressing Esc doesn't close it.
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ClipboardList className="h-5 w-5 text-primary" /> New task assigned to you
