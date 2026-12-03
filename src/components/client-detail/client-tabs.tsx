@@ -6,6 +6,7 @@ import { TaxObligations } from "@/components/tax-obligations-panel";
 import { Button } from "@/components/ui/button";
 import { TABS } from "./constants";
 import { ClientMessages } from "./client-messages";
+import { clientDisplayName } from "@/lib/client-search";
 import { TabSection, Card, Empty, RelatedList, TaxList } from "./helpers";
 import type { ClientDetailCtx } from "./use-client-detail";
 
@@ -215,7 +216,7 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
       {tab === "Messages" && (
         <ClientMessages
           clientId={id}
-          clientName={client?.name ?? "Client"}
+          clientName={client ? clientDisplayName(client) : "Client"}
           clientEmail={client?.email}
           contacts={related.contacts}
         />

@@ -271,7 +271,7 @@ export function ClientMessages({
       {!draft ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            Emails go out from the firm's address. Replies come back to your own work email.
+            Emails go out from your own work email, so replies land in your inbox.
           </p>
           <Button size="sm" onClick={() => startNew()}>
             <PenLine className="h-3.5 w-3.5 mr-1" /> New message
