@@ -66,17 +66,6 @@ async function myRoles(userId: string): Promise<AppRole[]> {
   return ((data ?? []) as { role: AppRole }[]).map((r) => r.role);
 }
 
-/** Every address we already hold for this client (main email, contacts, tax-obligation contacts). */
-async function knownAddresses(ctx: { supabase: any }, clientId: string) {
-  const [c, k, o] = await Promise.all([
-    ctx.supabase.from("clients").select("email").eq("id", clientId).maybeSingle(),
-    ctx.supabase.from("client_contacts").select("email").eq("client_id", clientId),
-    ctx.supabase.from("client_obligation_contacts").select("email").eq("client_id", clientId),
-  ]);
-  const all = [c.data?.email, ...(k.data ?? []).map((x: any) => x.email), ...(o.data ?? []).map((x: any) => x.email)];
-  return new Set(all.filter(Boolean).map((e: string) => e.trim().toLowerCase()));
-}
-
 /** Start of today in Nairobi, as an ISO instant (Kenya has no daylight saving: UTC+3). */
 function nairobiDayStart() {
   const now = new Date(Date.now() + 3 * 3600_000);
@@ -111,16 +100,6 @@ async function assertCanMessage(
     if (!rec || rec.client_id !== input.client_id) throw new Error(`That ${need} isn't available to you for this client.`);
   }
   return { roles, isAdmin: roles.includes("director") || roles.includes("admin") };
-}
-
-async function assertRecipients(ctx: { supabase: any }, input: DraftInput, isAdmin: boolean) {
-  if (isAdmin) return;
-  const known = await knownAddresses(ctx, input.client_id);
-  const stray = [...input.to, ...input.cc].filter((e) => !known.has(e.toLowerCase()));
-  if (stray.length)
-    throw new Error(
-      `${stray.join(", ")} isn't an address on this client's record. Add it as a contact first, or ask a Director/Admin.`,
-    );
 }
 
 async function assertUnderDailyLimit(userId: string) {
@@ -334,13 +313,12 @@ export const sendClientMessage = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { isAdmin } = await assertCanMessage(context, data);
+    await assertCanMessage(context, data);
     const { apiKey } = senderConfig();
     if (!apiKey) throw new Error("Email sending is not configured yet (RESEND_API_KEY missing).");
     const blanks = findBlanks(data.subject, data.body);
     if (blanks.length)
       throw new Error(`Fill in or remove ${blanks.join(", ")} before sending.`);
-    await assertRecipients(context, data, isAdmin);
     await assertUnderDailyLimit(context.userId);
 
     const draft = await upsertDraft(context.userId, data);

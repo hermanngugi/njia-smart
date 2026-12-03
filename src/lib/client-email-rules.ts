@@ -54,13 +54,17 @@ const ONBOARDING_ROLES: AppRole[] = [
   "tax_consultant",
   "advisory_officer",
 ];
-const NO_CLIENT_EMAIL_ROLES: AppRole[] = ["internal_admin", "marketing"];
+const NO_CLIENT_EMAIL_ROLES: AppRole[] = ["internal_admin"];
+/** Marketing sends general emails only (campaigns, passing on information). */
+const GENERAL_ONLY_ROLES: AppRole[] = ["marketing"];
 
 /** Duty-based: which kinds this person may send. (Client visibility is checked separately by RLS.) */
 export function allowedKinds(roles: AppRole[]): MessageKind[] {
   const has = (list: AppRole[]) => roles.some((r) => list.includes(r));
   const staff = roles.some((r) => !NO_CLIENT_EMAIL_ROLES.includes(r));
   if (!staff) return [];
+  const generalOnly = roles.every((r) => GENERAL_ONLY_ROLES.includes(r) || NO_CLIENT_EMAIL_ROLES.includes(r));
+  if (generalOnly) return ["general"];
   const out: MessageKind[] = ["general", "document_request", "progress_report"];
   if (has(ONBOARDING_ROLES)) out.push("onboarding");
   if (has(ACCOUNTS_ROLES)) out.push("invoice", "receipt");
