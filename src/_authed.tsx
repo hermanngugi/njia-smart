@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { AppShell } from "@/components/app-shell";
 import { TaskAssignedPopup } from "@/components/task-assigned-popup";
+import { StickyAlerts } from "@/components/sticky-alerts";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authed")({
@@ -54,6 +55,7 @@ function AuthedLayout() {
     <AppShell>
       <IdleSessionGuard onSignOut={signOut} />
       <TaskAssignedPopup />
+      <StickyAlerts />
       <Outlet />
     </AppShell>
   );

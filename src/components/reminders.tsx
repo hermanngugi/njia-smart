@@ -41,33 +41,20 @@ function nextTime(from: string, repeat: Repeat) {
   return d.toISOString();
 }
 
-/* Calendar events of type "Reminder" with a time also ring (today only). Whether
-   one was snoozed or dismissed is remembered in this browser. */
+/* Calendar events of type "Reminder" with a time also ring. One-off ones missed in the
+   last week still ring when you next log in; repeating ones ring on the day. Whether
+   one was snoozed or marked done is saved to your account (reminder_acks), so it
+   follows you across devices. */
 const CAL = "cal:";
 const TASK = "task:";
 /** Task deadlines ring at this hour on the day they are due. */
 const TASK_HOUR = "09:00";
-const CAL_KEY = "gk-cal-reminders";
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-function calState(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem(CAL_KEY) || "{}");
-  } catch {
-    return {};
-  }
-}
-function saveCalState(st: Record<string, string>) {
-  try {
-    const day = today();
-    for (const k of Object.keys(st)) if (!k.endsWith(`:${day}`)) delete st[k];
-    localStorage.setItem(CAL_KEY, JSON.stringify(st));
-  } catch {
-    /* storage unavailable: the reminder just may ring again */
-  }
-}
+/** How far back a missed one-off calendar reminder still rings. */
+const CATCH_UP_DAYS = 7;
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const today = () => ymd(new Date());
+const daysAgo = (n: number) => ymd(new Date(Date.now() - n * 86400000));
 /** Does this calendar event fall on the given YYYY-MM-DD? */
 function occursOn(e: any, day: string) {
   if (e.event_date === day) return true;
@@ -96,7 +83,7 @@ export function Reminders() {
   const [cal, setCal] = useState<any[]>([]);
   const [tasks, setTasks] = useState<any[]>([]);
   const [filings, setFilings] = useState<any[]>([]);
-  const [calTick, setCalTick] = useState(0);
+  const [acks, setAcks] = useState<Record<string, string>>({});
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ title: "", note: "", at: "", repeat: "none" as Repeat });
@@ -109,6 +96,14 @@ export function Reminders() {
       .eq("done", false)
       .order("remind_at");
     if (!error) setItems(data ?? []);
+  }, [uid]);
+  const loadAcks = useCallback(async () => {
+    if (!uid) return;
+    const { data, error } = await db
+      .from("reminder_acks")
+      .select("key, state")
+      .gte("updated_at", new Date(Date.now() - 40 * 86400000).toISOString());
+    if (!error) setAcks(Object.fromEntries((data ?? []).map((r: any) => [r.key, r.state])));
   }, [uid]);
   const loadCal = useCallback(async () => {
     if (!uid) return;
@@ -144,7 +139,12 @@ export function Reminders() {
     void load();
     void loadCal();
     void loadTasks();
-  }, [load, loadCal, loadTasks]);
+    void loadAcks();
+  }, [load, loadCal, loadTasks, loadAcks]);
+  useLiveRefresh(["reminder_acks"], loadAcks, {
+    enabled: !!user,
+    filter: `user_id=eq.${user?.id}`,
+  });
   useLiveRefresh(["tasks"], loadTasks, { enabled: !!user });
   useLiveRefresh(["tax_returns"], loadTasks, { enabled: !!user });
   useLiveRefresh(["calendar_events"], loadCal, { enabled: !!user });
@@ -162,23 +162,27 @@ export function Reminders() {
   }, []);
 
   const day = today();
-  const calState_ = calState();
-  void calTick;
+  const calState_ = acks;
+  const oldest = daysAgo(CATCH_UP_DAYS);
   const calItems: Reminder[] = cal
-    .filter((e) => (e.created_by === uid || e.assigned_to === uid) && occursOn(e, day))
-    .map((e) => {
-      const key = `${CAL}${e.id}:${day}`;
-      const at = new Date(`${day}T${String(e.event_time).slice(0, 5)}:00`).toISOString();
+    .filter((e) => e.created_by === uid || e.assigned_to === uid)
+    .map((e): Reminder | null => {
+      // One-off events ring on their own date, even if that was a few days ago and you were away.
+      // Repeating ones ring on today's occurrence.
+      const isOneOff = !e.recurrence || e.recurrence === "none";
+      const on = isOneOff ? e.event_date : occursOn(e, day) ? day : null;
+      if (!on || on > day || on < oldest) return null;
+      const key = `${CAL}${e.id}:${on}`;
       return {
         id: key,
         title: e.title,
         note: e.notes,
-        remind_at: at,
+        remind_at: new Date(`${on}T${String(e.event_time).slice(0, 5)}:00`).toISOString(),
         repeat: "none" as Repeat,
         snoozed_until: calState_[key] ?? null,
       };
     })
-    .filter((r) => r.snoozed_until !== "done");
+    .filter((r): r is Reminder => !!r && r.snoozed_until !== "done");
   const dueTasks = tasks.filter((t) => t.due_date === day);
   const dueFilings = filings.filter((f) => f.due_date === day);
   const overdueCount =
@@ -226,11 +230,13 @@ export function Reminders() {
 
   async function update(id: string, patch: Record<string, unknown>) {
     if (id.startsWith(CAL) || id.startsWith(TASK)) {
-      const st = calState();
-      st[id] = patch.done ? "done" : String(patch.snoozed_until ?? "");
-      saveCalState(st);
-      setCalTick((n) => n + 1);
+      const state = patch.done ? "done" : String(patch.snoozed_until ?? "");
+      setAcks((a) => ({ ...a, [id]: state }));
       setNow(Date.now());
+      const { error } = await db
+        .from("reminder_acks")
+        .upsert({ user_id: uid, key: id, state, updated_at: new Date().toISOString() });
+      if (error) toast.error("Couldn't save that — it may ring again.");
       return;
     }
     setBusy(true);
@@ -361,9 +367,10 @@ export function Reminders() {
             <p className="text-xs text-muted-foreground">Nothing else is coming up.</p>
           )}
           <p className="text-xs text-muted-foreground">
-            Reminders, and calendar events of type Reminder with a time, and tasks and filings due
-            today and overdue work (from 9:00), ring while the system is open. If it was closed,
-            they ring when you open it. Only you can see them.
+            Reminders, calendar events of type Reminder with a time, tasks and filings due today,
+            and overdue work (from 9:00) ring while the system is open. Anything missed while you
+            were away rings when you log in, and stays up until you snooze it or press Done. Only
+            you can see them.
           </p>
         </ModalForm>
       )}
