@@ -34,15 +34,17 @@ type DraftInput = z.infer<typeof draftInput>;
 
 function senderConfig() {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_ADDRESS || "communications@gknahashon.co.ke";
+  // Domain verified in Resend. Staff whose login email is on it send as themselves.
+  const domain = (process.env.RESEND_SENDING_DOMAIN || "gknahashon.co.ke").toLowerCase();
+  const fallbackFrom = process.env.RESEND_FROM_ADDRESS || `communications@${domain}`;
   const fromName = process.env.RESEND_FROM_NAME || "G.K. Nahashon & Company";
-  return { apiKey, from, fromName };
+  return { apiKey, domain, fallbackFrom, fromName };
 }
 
 async function assertCanMessage(ctx: { supabase: any; userId: string }, clientId: string, kind: string) {
   const { data: client } = await ctx.supabase
     .from("clients")
-    .select("id, name")
+    .select("id")
     .eq("id", clientId)
     .maybeSingle();
   if (!client) throw new Error("You don't have access to this client.");
@@ -53,7 +55,7 @@ async function assertCanMessage(ctx: { supabase: any; userId: string }, clientId
     });
     if (!ok) throw new Error("Only Accounts staff can send receipts.");
   }
-  return client as { id: string; name: string };
+  return client as { id: string };
 }
 
 async function senderIdentity(userId: string) {
@@ -68,8 +70,11 @@ async function senderIdentity(userId: string) {
 }
 
 async function upsertDraft(userId: string, input: DraftInput) {
-  const { from, fromName } = senderConfig();
+  const { domain, fallbackFrom } = senderConfig();
   const me = await senderIdentity(userId);
+  // Send from the staff member's own mailbox so replies land in their inbox.
+  // Anyone without a firm-domain login falls back to the shared address, with reply-to set to them.
+  const ownMailbox = !!me.email && me.email.toLowerCase().endsWith(`@${domain}`);
   const row = {
     client_id: input.client_id,
     kind: input.kind,
@@ -79,9 +84,9 @@ async function upsertDraft(userId: string, input: DraftInput) {
     body: input.body,
     related_type: input.related_type ?? null,
     related_id: input.related_id ?? null,
-    from_address: from,
-    from_name: `${me.name} · ${fromName}`,
-    reply_to: me.email,
+    from_address: ownMailbox ? me.email! : fallbackFrom,
+    from_name: me.name,
+    reply_to: ownMailbox ? null : me.email,
     sent_by: userId,
     sent_by_name: me.name,
     updated_at: new Date().toISOString(),
@@ -124,7 +129,7 @@ function renderHtml(body: string, senderName: string, firmName: string) {
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px">
 <tr><td style="padding:20px 28px;border-bottom:3px solid #0b3c5d;font-size:18px;font-weight:bold;color:#0b3c5d">${escapeHtml(firmName)}</td></tr>
 <tr><td style="padding:24px 28px;font-size:15px;line-height:1.55">${paragraphs}</td></tr>
-<tr><td style="padding:16px 28px;border-top:1px solid #e4e7eb;font-size:12px;color:#616e7c">Sent by ${escapeHtml(senderName)} on behalf of ${escapeHtml(firmName)}. Reply to this email to reach them directly.</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e4e7eb;font-size:12px;color:#616e7c">${escapeHtml(senderName)} · ${escapeHtml(firmName)}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -214,6 +219,9 @@ export const sendClientMessage = createServerFn({ method: "POST" })
     };
     if (draft.cc_addresses?.length) payload.cc = draft.cc_addresses;
     if (draft.reply_to) payload.reply_to = draft.reply_to;
+    // Resend doesn't write to the Hostinger "Sent" folder, so BCC the sender a copy for their records.
+    const selfCopy = draft.reply_to ?? draft.from_address;
+    if (selfCopy && !draft.to_addresses.includes(selfCopy)) payload.bcc = [selfCopy];
 
     let providerId: string | null = null;
     let failure: string | null = null;
