@@ -3,9 +3,10 @@ import { openStoredFile } from "@/lib/client-files";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, Trash2, Printer, Save, Paperclip, FileText } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Printer, Save, Paperclip, FileText, Mail } from "lucide-react";
 import { formatDate, formatDateTime, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { allowedKinds } from "@/lib/client-email-rules";
 
 export const Route = createFileRoute("/_authed/accounts/$id")({ component: InvoiceDetail });
 
@@ -37,7 +38,8 @@ function InvoiceDetail() {
   const { id } = useParams({ from: "/_authed/accounts/$id" });
   // Director/Admin have full rights. Everyone else can view their own invoice and
   // record payments on it, but not edit the invoice or see the client's whole balance.
-  const { isAdmin } = useAuth();
+  const { isAdmin, roles } = useAuth();
+  const canEmail = allowedKinds(roles).includes("receipt");
   const restricted = !isAdmin;
   const [inv, setInv] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
@@ -217,6 +219,16 @@ function InvoiceDetail() {
           <ArrowLeft className="h-4 w-4" /> Back to invoices
         </Link>
         <div className="flex gap-2">
+          {canEmail && inv.client_id && (
+            <Link
+              to="/clients/$id"
+              params={{ id: inv.client_id }}
+              search={{ tab: "Messages", compose: "invoice", ref: inv.id }}
+              className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm"
+            >
+              <Mail className="h-4 w-4" /> Email invoice
+            </Link>
+          )}
           <button
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm"
@@ -712,7 +724,17 @@ function InvoiceDetail() {
                   )}
                 </td>
                 <td className="p-2 text-right font-medium text-emerald-700">{money(p.amount)}</td>
-                <td className="p-2 text-right">
+                <td className="p-2 text-right whitespace-nowrap">
+                  {canEmail && inv.client_id && (
+                    <Link
+                      to="/clients/$id"
+                      params={{ id: inv.client_id }}
+                      search={{ tab: "Messages", compose: "receipt", ref: p.id }}
+                      className="mr-2 inline-flex items-center gap-1 rounded-md border px-2 h-7 text-xs hover:bg-muted"
+                    >
+                      <Mail className="h-3.5 w-3.5" /> Email receipt
+                    </Link>
+                  )}
                   {!restricted && (
                     <button
                       onClick={() => delPayment(p.id)}

@@ -3,6 +3,20 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getRequest } from "@tanstack/react-start/server";
+import type { AppRole } from "@/lib/auth";
+import {
+  KIND_LABELS,
+  LANE_BY_KIND,
+  MESSAGE_KINDS,
+  RECORD_KINDS,
+  allowedKinds,
+  findBlanks,
+  invoiceTemplate,
+  progressTemplate,
+  receiptTemplate,
+  type MessageKind,
+  type ProgressLine,
+} from "@/lib/client-email-rules";
 
 /**
  * Client communications. Staff draft inside Njia Smart, then send through Resend.
@@ -16,8 +30,6 @@ import { getRequest } from "@tanstack/react-start/server";
 
 const db = supabaseAdmin as any;
 
-export const MESSAGE_KINDS = ["general", "document_request", "progress_report", "receipt"] as const;
-
 const email = z.string().trim().toLowerCase().email().max(254);
 
 const draftInput = z.object({
@@ -28,7 +40,9 @@ const draftInput = z.object({
   cc: z.array(email).max(10).default([]),
   subject: z.string().max(200),
   body: z.string().max(20000),
-  related_type: z.enum(["payment", "tax_return", "engagement", "advisory_project"]).nullish(),
+  related_type: z
+    .enum(["payment", "invoice", "tax_return", "engagement", "advisory_project"])
+    .nullish(),
   related_id: z.string().uuid().nullish(),
 });
 type DraftInput = z.infer<typeof draftInput>;
@@ -39,24 +53,88 @@ function senderConfig() {
   const domain = (process.env.RESEND_SENDING_DOMAIN || "gknahashon.co.ke").toLowerCase();
   const fallbackFrom = process.env.RESEND_FROM_ADDRESS || `communications@${domain}`;
   const fromName = process.env.RESEND_FROM_NAME || "G.K. Nahashon & Company";
-  return { apiKey, domain, fallbackFrom, fromName };
+  const adminFrom = process.env.RESEND_ADMIN_ADDRESS || `admin@${domain}`;
+  const accountsFrom = process.env.RESEND_ACCOUNTS_ADDRESS || `accounts@${domain}`;
+  const perUserDaily = Number(process.env.EMAIL_DAILY_LIMIT_PER_USER) || 40;
+  // Resend free plan allows 100 a day across the whole firm.
+  const firmDaily = Number(process.env.EMAIL_DAILY_LIMIT_FIRM) || 90;
+  return { apiKey, domain, fallbackFrom, fromName, adminFrom, accountsFrom, perUserDaily, firmDaily };
 }
 
-async function assertCanMessage(ctx: { supabase: any; userId: string }, clientId: string, kind: string) {
-  const { data: client } = await ctx.supabase
-    .from("clients")
-    .select("id")
-    .eq("id", clientId)
-    .maybeSingle();
+async function myRoles(userId: string): Promise<AppRole[]> {
+  const { data } = await db.from("user_roles").select("role").eq("user_id", userId);
+  return ((data ?? []) as { role: AppRole }[]).map((r) => r.role);
+}
+
+/** Every address we already hold for this client (main email, contacts, tax-obligation contacts). */
+async function knownAddresses(ctx: { supabase: any }, clientId: string) {
+  const [c, k, o] = await Promise.all([
+    ctx.supabase.from("clients").select("email").eq("id", clientId).maybeSingle(),
+    ctx.supabase.from("client_contacts").select("email").eq("client_id", clientId),
+    ctx.supabase.from("client_obligation_contacts").select("email").eq("client_id", clientId),
+  ]);
+  const all = [c.data?.email, ...(k.data ?? []).map((x: any) => x.email), ...(o.data ?? []).map((x: any) => x.email)];
+  return new Set(all.filter(Boolean).map((e: string) => e.trim().toLowerCase()));
+}
+
+/** Start of today in Nairobi, as an ISO instant (Kenya has no daylight saving: UTC+3). */
+function nairobiDayStart() {
+  const now = new Date(Date.now() + 3 * 3600_000);
+  now.setUTCHours(0, 0, 0, 0);
+  return new Date(now.getTime() - 3 * 3600_000).toISOString();
+}
+
+/**
+ * Who may write this kind of message to this client. Checked on save and again on send.
+ * - the kind must match the person's duties
+ * - they must be able to see the client (RLS: assigned-only staff only see their own clients)
+ * - receipts / invoices must point at a real payment / invoice they can see
+ */
+async function assertCanMessage(
+  ctx: { supabase: any; userId: string },
+  input: { client_id: string; kind: MessageKind; related_type?: string | null; related_id?: string | null },
+) {
+  const roles = await myRoles(ctx.userId);
+  if (!allowedKinds(roles).includes(input.kind))
+    throw new Error(`Your role can't send ${KIND_LABELS[input.kind].toLowerCase()} emails.`);
+  const { data: client } = await ctx.supabase.from("clients").select("id").eq("id", input.client_id).maybeSingle();
   if (!client) throw new Error("You don't have access to this client.");
-  if (kind === "receipt") {
-    const { data: ok } = await ctx.supabase.rpc("has_full_module", {
-      _user_id: ctx.userId,
-      _module: "accounts",
-    });
-    if (!ok) throw new Error("Only Accounts staff can send receipts.");
+  const need = RECORD_KINDS[input.kind];
+  if (need) {
+    if (input.related_type !== need || !input.related_id)
+      throw new Error(`Open this from the ${need} so the email is filled from the real record.`);
+    const { data: rec } = await ctx.supabase
+      .from(need === "payment" ? "payments" : "invoices")
+      .select("id, client_id")
+      .eq("id", input.related_id)
+      .maybeSingle();
+    if (!rec || rec.client_id !== input.client_id) throw new Error(`That ${need} isn't available to you for this client.`);
   }
-  return client as { id: string };
+  return { roles, isAdmin: roles.includes("director") || roles.includes("admin") };
+}
+
+async function assertRecipients(ctx: { supabase: any }, input: DraftInput, isAdmin: boolean) {
+  if (isAdmin) return;
+  const known = await knownAddresses(ctx, input.client_id);
+  const stray = [...input.to, ...input.cc].filter((e) => !known.has(e.toLowerCase()));
+  if (stray.length)
+    throw new Error(
+      `${stray.join(", ")} isn't an address on this client's record. Add it as a contact first, or ask a Director/Admin.`,
+    );
+}
+
+async function assertUnderDailyLimit(userId: string) {
+  const { perUserDaily, firmDaily } = senderConfig();
+  const since = nairobiDayStart();
+  const count = (q: any) => q.in("status", ["sending", "sent"]).gte("created_at", since);
+  const [mine, firm] = await Promise.all([
+    count(db.from("client_messages").select("id", { count: "exact", head: true }).eq("sent_by", userId)),
+    count(db.from("client_messages").select("id", { count: "exact", head: true })),
+  ]);
+  if ((mine.count ?? 0) >= perUserDaily)
+    throw new Error(`Daily limit reached (${perUserDaily} emails per person). Try again tomorrow.`);
+  if ((firm.count ?? 0) >= firmDaily)
+    throw new Error("The firm's daily email limit has been reached. Try again tomorrow.");
 }
 
 async function senderIdentity(userId: string) {
@@ -71,11 +149,24 @@ async function senderIdentity(userId: string) {
 }
 
 async function upsertDraft(userId: string, input: DraftInput) {
-  const { domain, fallbackFrom } = senderConfig();
+  const cfg = senderConfig();
   const me = await senderIdentity(userId);
-  // Send from the staff member's own mailbox so replies land in their inbox.
-  // Anyone without a firm-domain login falls back to the shared address, with reply-to set to them.
-  const ownMailbox = !!me.email && me.email.toLowerCase().endsWith(`@${domain}`);
+  const lane = LANE_BY_KIND[input.kind];
+  let fromAddress: string;
+  let fromName: string;
+  let replyTo: string | null;
+  if (lane === "admin" || lane === "accounts") {
+    // Shared firm mailboxes: replies go to the shared inbox; the sender still gets a BCC copy.
+    fromAddress = lane === "admin" ? cfg.adminFrom : cfg.accountsFrom;
+    fromName = `${cfg.fromName} – ${lane === "admin" ? "Admin" : "Accounts"}`;
+    replyTo = fromAddress;
+  } else {
+    // Own mailbox so replies land in the staff member's inbox; otherwise the shared address with reply-to set to them.
+    const ownMailbox = !!me.email && me.email.toLowerCase().endsWith(`@${cfg.domain}`);
+    fromAddress = ownMailbox ? me.email! : cfg.fallbackFrom;
+    fromName = me.name;
+    replyTo = ownMailbox ? null : me.email;
+  }
   const row = {
     client_id: input.client_id,
     kind: input.kind,
@@ -85,9 +176,9 @@ async function upsertDraft(userId: string, input: DraftInput) {
     body: input.body,
     related_type: input.related_type ?? null,
     related_id: input.related_id ?? null,
-    from_address: ownMailbox ? me.email! : fallbackFrom,
-    from_name: me.name,
-    reply_to: ownMailbox ? null : me.email,
+    from_address: fromAddress,
+    from_name: fromName,
+    reply_to: replyTo,
     sent_by: userId,
     sent_by_name: me.name,
     updated_at: new Date().toISOString(),
@@ -200,13 +291,11 @@ export const listClientMessages = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw new Error(error.message);
-    const { data: canReceipt } = await context.supabase.rpc("has_full_module", {
-      _user_id: context.userId,
-      _module: "accounts",
-    });
+    const roles = await myRoles(context.userId);
     return {
       messages: (rows ?? []) as any[],
-      canSendReceipts: !!canReceipt,
+      kinds: allowedKinds(roles),
+      isAdmin: roles.includes("director") || roles.includes("admin"),
       configured: !!senderConfig().apiKey,
     };
   });
@@ -215,7 +304,7 @@ export const saveClientMessageDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => draftInput.parse(d))
   .handler(async ({ data, context }) => {
-    await assertCanMessage(context, data.client_id, data.kind);
+    await assertCanMessage(context, data);
     return upsertDraft(context.userId, data);
   });
 
@@ -245,9 +334,14 @@ export const sendClientMessage = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    await assertCanMessage(context, data.client_id, data.kind);
+    const { isAdmin } = await assertCanMessage(context, data);
     const { apiKey } = senderConfig();
     if (!apiKey) throw new Error("Email sending is not configured yet (RESEND_API_KEY missing).");
+    const blanks = findBlanks(data.subject, data.body);
+    if (blanks.length)
+      throw new Error(`Fill in or remove ${blanks.join(", ")} before sending.`);
+    await assertRecipients(context, data, isAdmin);
+    await assertUnderDailyLimit(context.userId);
 
     const draft = await upsertDraft(context.userId, data);
 
@@ -275,7 +369,8 @@ export const sendClientMessage = createServerFn({ method: "POST" })
     if (draft.cc_addresses?.length) payload.cc = draft.cc_addresses;
     if (draft.reply_to) payload.reply_to = draft.reply_to;
     // Resend doesn't write to the Hostinger "Sent" folder, so BCC the sender a copy for their records.
-    const selfCopy = draft.reply_to ?? draft.from_address;
+    const me = await senderIdentity(context.userId);
+    const selfCopy = me.email ?? draft.reply_to ?? draft.from_address;
     if (selfCopy && !draft.to_addresses.includes(selfCopy)) payload.bcc = [selfCopy];
 
     let providerId: string | null = null;
@@ -310,4 +405,96 @@ export const sendClientMessage = createServerFn({ method: "POST" })
       .single();
     if (failure) throw new Error(`Could not send: ${failure}. Saved as failed — you can retry.`);
     return final;
+  });
+
+/**
+ * Fill a draft from real records. Everything is read with the caller's own access (RLS),
+ * so nobody can pull a payment, invoice or piece of work they couldn't open themselves.
+ */
+export const getMessagePrefill = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        client_id: z.string().uuid(),
+        kind: z.enum(["receipt", "invoice", "progress_report"]),
+        ref: z.string().uuid().optional(),
+        greet: z.string().max(200),
+        client_name: z.string().max(200),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const sb = context.supabase as any;
+    const base = { greet: data.greet, clientName: data.client_name };
+    if (data.kind === "receipt") {
+      if (!data.ref) throw new Error("No payment selected.");
+      const { data: p } = await sb.from("payments").select("*").eq("id", data.ref).maybeSingle();
+      if (!p || p.client_id !== data.client_id) throw new Error("Payment not found.");
+      let inv: any = null;
+      let balance: number | null = null;
+      if (p.invoice_id) {
+        const [i, pays] = await Promise.all([
+          sb.from("invoices").select("invoice_number,total,currency").eq("id", p.invoice_id).maybeSingle(),
+          sb.from("payments").select("amount").eq("invoice_id", p.invoice_id),
+        ]);
+        inv = i.data;
+        if (inv) balance = Number(inv.total || 0) - (pays.data ?? []).reduce((a: number, r: any) => a + Number(r.amount || 0), 0);
+      }
+      return {
+        ...receiptTemplate({
+          ...base,
+          amount: Number(p.amount),
+          currency: inv?.currency || "KES",
+          paidOn: p.payment_date,
+          method: p.method,
+          reference: p.reference,
+          invoiceNumber: inv?.invoice_number,
+          balance,
+        }),
+        related_type: "payment" as const,
+        related_id: p.id as string,
+      };
+    }
+    if (data.kind === "invoice") {
+      if (!data.ref) throw new Error("No invoice selected.");
+      const [i, items, pays] = await Promise.all([
+        sb.from("invoices").select("*").eq("id", data.ref).maybeSingle(),
+        sb.from("invoice_items").select("description,amount").eq("invoice_id", data.ref).order("sort_order"),
+        sb.from("payments").select("amount").eq("invoice_id", data.ref),
+      ]);
+      const inv = i.data;
+      if (!inv || inv.client_id !== data.client_id) throw new Error("Invoice not found.");
+      const paid = (pays.data ?? []).reduce((a: number, r: any) => a + Number(r.amount || 0), 0);
+      return {
+        ...invoiceTemplate({
+          ...base,
+          invoiceNumber: inv.invoice_number,
+          issueDate: inv.issue_date,
+          dueDate: inv.due_date,
+          total: Number(inv.total),
+          paid,
+          currency: inv.currency || "KES",
+          items: (items.data ?? []).map((r: any) => ({ description: r.description, amount: Number(r.amount) })),
+        }),
+        related_type: "invoice" as const,
+        related_id: inv.id as string,
+      };
+    }
+    // progress report: open work for this client
+    const CLOSED = ["filed", "completed", "closed", "cancelled", "done"];
+    const [t, e, a] = await Promise.all([
+      sb.from("tax_returns").select("return_type,due_date,status").eq("client_id", data.client_id),
+      sb.from("engagements").select("title,type,due_date,status,completion_pct").eq("client_id", data.client_id),
+      sb.from("advisory_projects").select("title,due_date,status,stage").eq("client_id", data.client_id),
+    ]);
+    const lines: ProgressLine[] = [
+      ...(t.data ?? []).map((r: any) => ({ title: `${String(r.return_type).toUpperCase()} return`, status: r.status, due: r.due_date })),
+      ...(e.data ?? []).map((r: any) => ({ title: r.title, status: r.status, due: r.due_date, pct: r.completion_pct })),
+      ...(a.data ?? []).map((r: any) => ({ title: r.title, status: r.stage || r.status, due: r.due_date })),
+    ]
+      .filter((l) => !CLOSED.includes(String(l.status)))
+      .slice(0, 15);
+    if (!lines.length) throw new Error("There is no open work for this client to report on.");
+    return { ...progressTemplate({ ...base, lines }), related_type: null, related_id: null };
   });

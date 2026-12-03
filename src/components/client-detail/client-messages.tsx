@@ -9,43 +9,22 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import {
   deleteClientMessageDraft,
+  getMessagePrefill,
   listClientMessages,
   saveClientMessageDraft,
   sendClientMessage,
 } from "@/lib/client-messages.functions";
+import {
+  KIND_LABELS,
+  LANE_BY_KIND,
+  LANE_LABEL,
+  findBlanks,
+  plainTemplate,
+  regreet,
+  type MessageKind,
+} from "@/lib/client-email-rules";
 
-type Kind = "general" | "document_request" | "progress_report" | "receipt";
-
-const KIND_LABELS: Record<Kind, string> = {
-  general: "General",
-  document_request: "Document request",
-  progress_report: "Progress report",
-  receipt: "Receipt",
-};
-
-function starter(kind: Kind, greet: string, clientName: string = greet) {
-  const hi = `Dear ${greet},\n\n`;
-  const bye = "\n\nKind regards,";
-  switch (kind) {
-    case "document_request":
-      return {
-        subject: `Documents needed – ${clientName}`,
-        body: `${hi}To proceed with your work, kindly share the following documents:\n\n1. \n2. \n3. \n\nPlease send them by [date]. You can reply to this email with the attachments.${bye}`,
-      };
-    case "progress_report":
-      return {
-        subject: `Progress update – ${clientName}`,
-        body: `${hi}Here is an update on the work we are handling for you.\n\nCompleted:\n- \n\nIn progress:\n- \n\nNeeded from you:\n- ${bye}`,
-      };
-    case "receipt":
-      return {
-        subject: `Payment received – ${clientName}`,
-        body: `${hi}We confirm receipt of KES [amount] on [date] for [service]. Thank you for your payment.${bye}`,
-      };
-    default:
-      return { subject: "", body: `${hi}${bye}` };
-  }
-}
+type Kind = MessageKind;
 
 type Draft = {
   id?: string;
@@ -54,6 +33,8 @@ type Draft = {
   cc: string[];
   subject: string;
   body: string;
+  related_type?: "payment" | "invoice" | null;
+  related_id?: string | null;
 };
 
 const STATUS_STYLE: Record<string, string> = {
@@ -133,7 +114,11 @@ export function ClientMessages({
   clientName,
   clientEmail,
   contacts,
+  compose,
+  onComposeHandled,
 }: {
+  compose?: { kind: string; ref?: string };
+  onComposeHandled?: () => void;
   clientId: string;
   clientName: string;
   clientEmail?: string | null;
@@ -145,7 +130,8 @@ export function ClientMessages({
   const remove = useServerFn(deleteClientMessageDraft);
 
   const [messages, setMessages] = useState<any[]>([]);
-  const [canReceipt, setCanReceipt] = useState(false);
+  const [allowed, setAllowed] = useState<Kind[]>(["general"]);
+  const prefill = useServerFn(getMessagePrefill);
   const [configured, setConfigured] = useState(true);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -185,15 +171,11 @@ export function ClientMessages({
     [allContacts, clientName],
   );
 
-  /** Swap the name in an existing "Dear …," opening line, leaving the rest of the message alone. */
-  const regreet = (body: string, name: string) =>
-    /^Dear [^\n]*,/.test(body) ? body.replace(/^Dear [^\n]*,/, `Dear ${name},`) : body;
-
   const load = useCallback(async () => {
     try {
       const r = await list({ data: { client_id: clientId } });
       setMessages(r.messages);
-      setCanReceipt(r.canSendReceipts);
+      setAllowed(r.kinds as Kind[]);
       setConfigured(r.configured);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not load messages");
@@ -206,18 +188,64 @@ export function ClientMessages({
     load();
   }, [load]);
 
-  const startNew = (kind: Kind = "general") => {
-    const to = suggestions[0] ? [suggestions[0].email] : [];
-    setDraft({ kind, to, cc: [], ...starter(kind, greetingName(to), clientName) });
+  const RECORD_BASED: Kind[] = ["receipt", "invoice", "progress_report"];
+
+  /** Receipts, invoices and progress reports are filled from the real payment, invoice or open work. */
+  const filled = async (kind: Kind, ref: string | undefined, to: string[]) => {
+    const r: any = await prefill({
+      data: {
+        client_id: clientId,
+        kind: kind as "receipt" | "invoice" | "progress_report",
+        ref,
+        greet: greetingName(to),
+        client_name: clientName,
+      },
+    });
+    return {
+      subject: r.subject as string,
+      body: r.body as string,
+      related_type: r.related_type as Draft["related_type"],
+      related_id: r.related_id as string | null,
+    };
   };
 
-  const changeKind = (kind: Kind) => {
-    if (!draft) return;
+  const startNew = async (kind: Kind = "general", ref?: string) => {
+    const to = suggestions[0] ? [suggestions[0].email] : [];
+    try {
+      const content = RECORD_BASED.includes(kind)
+        ? await filled(kind, ref, to)
+        : plainTemplate(kind, greetingName(to), clientName);
+      setDraft({ kind, to, cc: [], ...content });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not prepare the message");
+      if (kind !== "general") setDraft({ kind: "general", to, cc: [], ...plainTemplate("general", greetingName(to), clientName) });
+    }
+  };
+
+  // Opened from a payment / invoice button: build the filled draft once, then clear the link.
+  const [composed, setComposed] = useState(false);
+  useEffect(() => {
+    if (!compose || composed || loading) return;
+    setComposed(true);
+    startNew(compose.kind as Kind, compose.ref).finally(() => onComposeHandled?.());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compose, composed, loading, suggestions]);
+
+  const changeKind = async (kind: Kind) => {
+    if (!draft || kind === draft.kind) return;
+    if (draft.related_id && RECORD_BASED.includes(draft.kind) && draft.kind !== "progress_report")
+      return toast.error("Open a new message to change a receipt or invoice.");
     const name = greetingName(draft.to);
-    const before = starter(draft.kind, name, clientName);
-    const untouched = !draft.id && draft.body === before.body && draft.subject === before.subject;
+    const before = plainTemplate(draft.kind, name, clientName);
+    const untouched =
+      !draft.id && (draft.kind === "progress_report" || (draft.body === before.body && draft.subject === before.subject));
     if (!untouched) return setDraft({ ...draft, kind });
-    setDraft({ ...draft, kind, ...starter(kind, name, clientName) });
+    try {
+      const content = kind === "progress_report" ? await filled(kind, undefined, draft.to) : plainTemplate(kind, name, clientName);
+      setDraft({ ...draft, kind, related_type: null, related_id: null, ...content });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not prepare the message");
+    }
   };
 
   const payload = (d: Draft) => ({
@@ -228,6 +256,8 @@ export function ClientMessages({
     cc: d.cc,
     subject: d.subject,
     body: d.body,
+    related_type: d.related_type ?? null,
+    related_id: d.related_id ?? null,
   });
 
   const doSave = async () => {
@@ -249,6 +279,7 @@ export function ClientMessages({
     if (!draft) return;
     if (!draft.to.length) return toast.error("Add at least one recipient");
     if (!draft.subject.trim()) return toast.error("Subject is required");
+    if (blanks.length) return toast.error(`Fill in or remove ${blanks.join(", ")} first`);
     if (!window.confirm(`Send this email to ${draft.to.join(", ")}?`)) return;
     setBusy("send");
     try {
@@ -271,6 +302,8 @@ export function ClientMessages({
       cc: m.cc_addresses ?? [],
       subject: m.subject ?? "",
       body: m.body ?? "",
+      related_type: m.related_type === "payment" || m.related_type === "invoice" ? m.related_type : null,
+      related_id: m.related_id ?? null,
     });
 
   const discard = async (m: any) => {
@@ -286,7 +319,11 @@ export function ClientMessages({
 
   const drafts = messages.filter((m) => m.status === "draft");
   const history = messages.filter((m) => m.status !== "draft");
-  const kinds = (Object.keys(KIND_LABELS) as Kind[]).filter((k) => k !== "receipt" || canReceipt);
+  // Receipt / invoice only appear when the draft is one (they start from a payment or invoice).
+  const kinds = (Object.keys(KIND_LABELS) as Kind[]).filter((k) =>
+    k === "receipt" || k === "invoice" ? draft?.kind === k : allowed.includes(k),
+  );
+  const blanks = draft ? findBlanks(draft.subject, draft.body) : [];
 
   return (
     <div className="space-y-4">
@@ -301,7 +338,7 @@ export function ClientMessages({
           <p className="text-sm text-muted-foreground">
             Emails go out from your own work email, so replies land in your inbox.
           </p>
-          <Button size="sm" onClick={() => startNew()}>
+          <Button size="sm" onClick={() => startNew("general")}>
             <PenLine className="h-3.5 w-3.5 mr-1" /> New message
           </Button>
         </div>
@@ -319,6 +356,9 @@ export function ClientMessages({
               </button>
             ))}
             <div className="ml-auto text-xs text-muted-foreground">{draft.id ? "Editing draft" : "New message"}</div>
+          </div>
+          <div className="text-xs text-muted-foreground">
+            Sent from: <span className="font-medium text-foreground">{LANE_LABEL[LANE_BY_KIND[draft.kind]]}</span>
           </div>
           <RecipientField
             label="To"
@@ -339,6 +379,11 @@ export function ClientMessages({
               maxLength={20000}
               onChange={(e) => setDraft({ ...draft, body: e.target.value })}
             />
+            {blanks.length > 0 && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Still to fill in or remove: {blanks.join(", ")}. Sending is blocked until then.
+              </p>
+            )}
             <p className="text-[11px] text-muted-foreground">
               Your name and the firm signature with logo are added automatically.
             </p>
@@ -350,7 +395,7 @@ export function ClientMessages({
             <Button variant="outline" size="sm" onClick={doSave} disabled={!!busy}>
               <Save className="h-3.5 w-3.5 mr-1" /> {busy === "save" ? "Saving…" : "Save draft"}
             </Button>
-            <Button size="sm" onClick={doSend} disabled={!!busy || !configured}>
+            <Button size="sm" onClick={doSend} disabled={!!busy || !configured || blanks.length > 0}>
               <Send className="h-3.5 w-3.5 mr-1" /> {busy === "send" ? "Sending…" : "Send"}
             </Button>
           </div>

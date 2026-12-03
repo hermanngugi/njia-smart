@@ -1,4 +1,5 @@
 import { Trash2, Eye, Download } from "lucide-react";
+import { useState } from "react";
 import { formatDate } from "@/lib/format";
 import { ClientAssignments } from "@/components/client-assignments";
 import { ObligationContacts } from "@/components/obligation-contacts";
@@ -29,6 +30,7 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
     client,
     load,
   } = ctx;
+  const [composeDone, setComposeDone] = useState(false);
   const visibleTabs = TABS;
   return (
     <>
@@ -206,6 +208,8 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
           clientName={client ? clientDisplayName(client) : "Client"}
           clientEmail={client?.email}
           contacts={related.contacts}
+          compose={search.compose && !composeDone ? { kind: search.compose, ref: search.ref } : undefined}
+          onComposeHandled={() => setComposeDone(true)}
         />
       )}
       {tab === "Tasks" && (
