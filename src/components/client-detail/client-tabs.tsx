@@ -6,6 +6,7 @@ import { TaxObligations } from "@/components/tax-obligations-panel";
 import { Button } from "@/components/ui/button";
 import { TABS } from "./constants";
 import { ClientMessages } from "./client-messages";
+import { ClientContacts } from "./client-contacts";
 import { clientDisplayName } from "@/lib/client-search";
 import { TabSection, Card, Empty, RelatedList, TaxList } from "./helpers";
 import type { ClientDetailCtx } from "./use-client-detail";
@@ -26,6 +27,7 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
     id,
     search,
     client,
+    load,
   } = ctx;
   const visibleTabs = TABS;
   return (
@@ -45,22 +47,7 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
       {tab === "Overview" && (
         <div className="grid md:grid-cols-2 gap-4">
           <ClientAssignments clientId={id} />
-          <Card title="Contacts">
-            {related.contacts.length === 0 ? (
-              <Empty msg="No contacts" />
-            ) : (
-              related.contacts.map((c: any) => (
-                <div key={c.id} className="py-2 border-b last:border-0 text-sm">
-                  <div className="font-medium">
-                    {c.name} <span className="text-xs text-muted-foreground">{c.role}</span>
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {c.email} · {c.phone}
-                  </div>
-                </div>
-              ))
-            )}
-          </Card>
+          <ClientContacts clientId={id} contacts={related.contacts} onChanged={load} />
           <Card title="Upcoming filings">
             {related.tax.slice(0, 5).map((t: any) => (
               <div key={t.id} className="flex justify-between text-sm py-1">
