@@ -22,8 +22,8 @@ const KIND_LABELS: Record<Kind, string> = {
   receipt: "Receipt",
 };
 
-function starter(kind: Kind, clientName: string) {
-  const hi = `Dear ${clientName},\n\n`;
+function starter(kind: Kind, greet: string, clientName: string = greet) {
+  const hi = `Dear ${greet},\n\n`;
   const bye = "\n\nKind regards,";
   switch (kind) {
     case "document_request":
@@ -161,6 +161,20 @@ export function ClientMessages({
     return out;
   }, [clientEmail, contacts]);
 
+  /** Who the greeting addresses: the contact behind the first "To" address, else the client. */
+  const greetingName = useCallback(
+    (to: string[]) => {
+      const first = to[0]?.toLowerCase();
+      const c = first ? contacts.find((x) => x.email?.toLowerCase() === first) : undefined;
+      return c?.name?.trim() || clientName;
+    },
+    [contacts, clientName],
+  );
+
+  /** Swap the name in an existing "Dear …," opening line, leaving the rest of the message alone. */
+  const regreet = (body: string, name: string) =>
+    /^Dear [^\n]*,/.test(body) ? body.replace(/^Dear [^\n]*,/, `Dear ${name},`) : body;
+
   const load = useCallback(async () => {
     try {
       const r = await list({ data: { client_id: clientId } });
@@ -179,17 +193,17 @@ export function ClientMessages({
   }, [load]);
 
   const startNew = (kind: Kind = "general") => {
-    const s = starter(kind, clientName);
-    setDraft({ kind, to: suggestions[0] ? [suggestions[0].email] : [], cc: [], ...s });
+    const to = suggestions[0] ? [suggestions[0].email] : [];
+    setDraft({ kind, to, cc: [], ...starter(kind, greetingName(to), clientName) });
   };
 
   const changeKind = (kind: Kind) => {
     if (!draft) return;
-    const untouched =
-      !draft.id &&
-      draft.body === starter(draft.kind, clientName).body &&
-      draft.subject === starter(draft.kind, clientName).subject;
-    setDraft(untouched ? { ...draft, kind, ...starter(kind, clientName) } : { ...draft, kind });
+    const name = greetingName(draft.to);
+    const before = starter(draft.kind, name, clientName);
+    const untouched = !draft.id && draft.body === before.body && draft.subject === before.subject;
+    if (!untouched) return setDraft({ ...draft, kind });
+    setDraft({ ...draft, kind, ...starter(kind, name, clientName) });
   };
 
   const payload = (d: Draft) => ({
@@ -292,7 +306,12 @@ export function ClientMessages({
             ))}
             <div className="ml-auto text-xs text-muted-foreground">{draft.id ? "Editing draft" : "New message"}</div>
           </div>
-          <RecipientField label="To" value={draft.to} onChange={(to) => setDraft({ ...draft, to })} suggestions={suggestions} />
+          <RecipientField
+            label="To"
+            value={draft.to}
+            onChange={(to) => setDraft({ ...draft, to, body: regreet(draft.body, greetingName(to)) })}
+            suggestions={suggestions}
+          />
           <RecipientField label="Cc" value={draft.cc} onChange={(cc) => setDraft({ ...draft, cc })} suggestions={[]} />
           <div className="space-y-1">
             <Label className="text-xs">Subject</Label>
@@ -307,7 +326,7 @@ export function ClientMessages({
               onChange={(e) => setDraft({ ...draft, body: e.target.value })}
             />
             <p className="text-[11px] text-muted-foreground">
-              Your name and the firm's footer are added automatically.
+              Your name and the firm signature with logo are added automatically.
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
