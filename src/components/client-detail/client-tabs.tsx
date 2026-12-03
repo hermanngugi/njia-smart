@@ -5,6 +5,7 @@ import { ObligationContacts } from "@/components/obligation-contacts";
 import { TaxObligations } from "@/components/tax-obligations-panel";
 import { Button } from "@/components/ui/button";
 import { TABS } from "./constants";
+import { ClientMessages } from "./client-messages";
 import { TabSection, Card, Empty, RelatedList, TaxList } from "./helpers";
 import type { ClientDetailCtx } from "./use-client-detail";
 
@@ -23,6 +24,7 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
     openAdd,
     id,
     search,
+    client,
   } = ctx;
   const visibleTabs = TABS;
   return (
@@ -209,6 +211,14 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
             </div>
           )}
         </TabSection>
+      )}
+      {tab === "Messages" && (
+        <ClientMessages
+          clientId={id}
+          clientName={client?.name ?? "Client"}
+          clientEmail={client?.email}
+          contacts={related.contacts}
+        />
       )}
       {tab === "Tasks" && (
         <TabSection label="task" onAdd={() => openAdd("task")}>
