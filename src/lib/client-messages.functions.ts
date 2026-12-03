@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getRequest } from "@tanstack/react-start/server";
 
 /**
  * Client communications. Staff draft inside Njia Smart, then send through Resend.
@@ -119,17 +120,71 @@ function escapeHtml(s: string) {
   );
 }
 
-function renderHtml(body: string, senderName: string, firmName: string) {
+const SIGNATURE = {
+  firm: "GK Nahashon & Company",
+  tagline: "Certified Public Accountants of Kenya",
+  address: "Wema House, 2nd Floor, Suite 8, Limuru Road Ruaka.",
+  phones: "0715 008 008  |  0716 005 555  |  0719 68 68 68  |  0700 058 630",
+  web: "www.gknahashon.co.ke",
+  services: "AUDIT | TAX | ACCOUNTING | CONSULTING | ICT",
+};
+
+/** Public URL of the logo, served from this app's /public folder. */
+function logoUrl() {
+  const base =
+    process.env.APP_PUBLIC_URL ||
+    (() => {
+      try {
+        const req = getRequest();
+        const host = req?.headers.get("x-forwarded-host") || req?.headers.get("host");
+        return host ? `https://${host}` : "";
+      } catch {
+        return "";
+      }
+    })();
+  return base ? `${base.replace(/\/$/, "")}/email-logo.png` : null;
+}
+
+function signatureText(senderName: string) {
+  return [
+    "",
+    "",
+    "--",
+    senderName,
+    SIGNATURE.firm,
+    SIGNATURE.tagline,
+    SIGNATURE.address,
+    `Tel: ${SIGNATURE.phones}`,
+    SIGNATURE.web,
+    SIGNATURE.services,
+  ].join("\n");
+}
+
+function renderHtml(body: string, senderName: string) {
   const paragraphs = escapeHtml(body)
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 14px">${p.replace(/\n/g, "<br>")}</p>`)
     .join("");
+  const logo = logoUrl();
+  const navy = "#41449B";
+  const orange = "#EE4B23";
   return `<!doctype html><html><body style="margin:0;background:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#1f2933">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px">
-<tr><td style="padding:20px 28px;border-bottom:3px solid #0b3c5d;font-size:18px;font-weight:bold;color:#0b3c5d">${escapeHtml(firmName)}</td></tr>
-<tr><td style="padding:24px 28px;font-size:15px;line-height:1.55">${paragraphs}</td></tr>
-<tr><td style="padding:16px 28px;border-top:1px solid #e4e7eb;font-size:12px;color:#616e7c">${escapeHtml(senderName)} · ${escapeHtml(firmName)}</td></tr>
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;border-top:4px solid ${orange}">
+<tr><td style="padding:28px 28px 8px;font-size:15px;line-height:1.6">${paragraphs}</td></tr>
+<tr><td style="padding:8px 28px 28px">
+<table role="presentation" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4e7eb;padding-top:16px;width:100%"><tr>
+${logo ? `<td valign="top" style="padding:16px 16px 0 0;width:72px"><img src="${logo}" width="72" alt="GK Nahashon & Company" style="display:block;width:72px;height:auto;border:0"></td>` : ""}
+<td valign="top" style="padding-top:16px;font-size:12px;line-height:1.55;color:#3e4c59">
+<div style="font-size:14px;font-weight:bold;color:#1f2933">${escapeHtml(senderName)}</div>
+<div style="font-size:13px;font-weight:bold;color:${navy}">${SIGNATURE.firm}</div>
+<div style="font-style:italic">${SIGNATURE.tagline}</div>
+<div>${SIGNATURE.address}</div>
+<div>Tel: ${SIGNATURE.phones.replace(/ {2}\| {2}/g, " &nbsp;|&nbsp; ")}</div>
+<div><a href="https://${SIGNATURE.web}" style="color:${orange};text-decoration:none">${SIGNATURE.web}</a></div>
+<div style="margin-top:6px;font-size:11px;font-weight:bold;letter-spacing:1px;color:${navy}">${SIGNATURE.services}</div>
+</td></tr></table>
+</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -191,7 +246,7 @@ export const sendClientMessage = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertCanMessage(context, data.client_id, data.kind);
-    const { apiKey, fromName } = senderConfig();
+    const { apiKey } = senderConfig();
     if (!apiKey) throw new Error("Email sending is not configured yet (RESEND_API_KEY missing).");
 
     const draft = await upsertDraft(context.userId, data);
@@ -210,8 +265,8 @@ export const sendClientMessage = createServerFn({ method: "POST" })
       from: `${draft.from_name} <${draft.from_address}>`,
       to: draft.to_addresses,
       subject: draft.subject,
-      text: draft.body,
-      html: renderHtml(draft.body, draft.sent_by_name ?? "Staff", fromName),
+      text: draft.body + signatureText(draft.sent_by_name ?? "Staff"),
+      html: renderHtml(draft.body, draft.sent_by_name ?? "Staff"),
       tags: [
         { name: "kind", value: draft.kind },
         { name: "message_id", value: draft.id },
