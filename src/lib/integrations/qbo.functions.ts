@@ -18,6 +18,11 @@ import {
   getCompanyConnection,
   syncCompany,
 } from "@/lib/integrations/qbo.company.server";
+import {
+  pushPendingToQbo,
+  pushQueueSummary,
+  queueExistingRecords,
+} from "@/lib/integrations/qbo.push.server";
 
 const db = supabaseAdmin as any;
 
@@ -101,4 +106,50 @@ export const disconnectQboCompany = createServerFn({ method: "POST" })
     await db.from("qbo_invoices").delete().eq("integration_id", data.integration_id);
     await db.from("qbo_payments").delete().eq("integration_id", data.integration_id);
     return { ok: true };
+  });
+
+/**
+ * Send queued invoices and payments to QuickBooks. Called automatically while staff with
+ * Accounts access have the system open, and by the "Sync now" button (which also retries
+ * records that failed several times).
+ */
+export const pushQboNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ retry_failed: z.boolean().optional() }).parse(input ?? {}),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: canView } = await context.supabase.rpc("can_view_module", {
+      _user_id: context.userId,
+      _module: "accounts",
+    });
+    if (!canView) return { connected: false, pushed: 0, failed: 0, waiting: 0 };
+    try {
+      return await pushPendingToQbo({ retryFailed: !!data.retry_failed });
+    } catch (e) {
+      // Not configured / not connected yet: nothing to do, the queue just waits.
+      return {
+        connected: false,
+        pushed: 0,
+        failed: 0,
+        waiting: 0,
+        message: e instanceof Error ? e.message : "QuickBooks push unavailable",
+      };
+    }
+  });
+
+/** Counts and failures for the QuickBooks page. */
+export const getQboPushStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertCompanyAccess(context.userId, "view");
+    return pushQueueSummary();
+  });
+
+/** Queue every issued invoice and payment, e.g. right after connecting or switching company. */
+export const queueAllForQbo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertCompanyAccess(context.userId, "manage");
+    return queueExistingRecords();
   });

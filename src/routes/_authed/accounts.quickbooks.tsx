@@ -2,19 +2,24 @@ import { optionalSearch } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Link2, RefreshCw, Unplug } from "lucide-react";
+import { ArrowLeft, Link2, RefreshCw, Send, Unplug } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import {
   disconnectQboCompany,
   getQboCompany,
+  getQboPushStatus,
+  pushQboNow,
+  queueAllForQbo,
   refreshQboCompany,
   startQboCompanyAuthorization,
 } from "@/lib/integrations/qbo.functions";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 
 const RESULTS: Record<string, string> = {
-  connected: "QuickBooks connected. Press Refresh to load your invoices and payments.",
+  connected:
+    "QuickBooks connected. Invoices and payments from Njia Smart are being sent to QuickBooks now.",
   denied: "You declined the connection in QuickBooks. Nothing was connected.",
   invalid_response: "QuickBooks returned an incomplete response. Please try again.",
   permission_changed: "Your permissions changed during sign-in. Nothing was connected.",
@@ -63,6 +68,41 @@ function QuickBooksPage() {
   const start = useServerFn(startQboCompanyAuthorization);
   const refresh = useServerFn(refreshQboCompany);
   const disconnect = useServerFn(disconnectQboCompany);
+  const pushNow = useServerFn(pushQboNow);
+  const pushStatus = useServerFn(getQboPushStatus);
+  const queueAll = useServerFn(queueAllForQbo);
+  const [push, setPush] = useState<any>(null);
+  const [pushing, setPushing] = useState(false);
+  const reloadPush = async () => {
+    try {
+      setPush(await pushStatus());
+    } catch {
+      /* no access or not configured */
+    }
+  };
+  useEffect(() => {
+    void reloadPush();
+  }, []);
+  useLiveRefresh(["qbo_sync_queue"], reloadPush, { debounceMs: 800 });
+  async function sendNow(all = false) {
+    setPushing(true);
+    try {
+      if (all) {
+        const q = await queueAll();
+        toast.message(`${q.queued} invoices and payments queued`);
+      }
+      const r = await pushNow({ data: { retry_failed: true } });
+      if (!r.connected) toast.error("QuickBooks isn't connected.");
+      else
+        toast.success(
+          `Sent ${r.pushed}${r.failed ? ` · ${r.failed} failed` : ""}${r.waiting ? ` · ${r.waiting} waiting` : ""}`,
+        );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not send to QuickBooks");
+    }
+    setPushing(false);
+    void reloadPush();
+  }
 
   const [state, setState] = useState<any>(null);
   const [busy, setBusy] = useState<"" | "connect" | "refresh" | "disconnect">("");
@@ -131,8 +171,8 @@ function QuickBooksPage() {
         <div>
           <h1 className="text-2xl font-semibold">QuickBooks</h1>
           <p className="text-sm text-muted-foreground">
-            Read-only view of your QuickBooks invoices, payments and balances, compared with Njia
-            Smart. Nothing is ever changed in QuickBooks.
+            Invoices and payments are raised here and sent to QuickBooks automatically, so the
+            accountant never types them twice. Below, QuickBooks is checked against Njia Smart.
           </p>
         </div>
         {connection?.status === "connected" && (
@@ -188,8 +228,9 @@ function QuickBooksPage() {
           <Link2 className="h-8 w-8 mx-auto text-primary" />
           <h2 className="font-semibold text-lg">Connect your company's QuickBooks</h2>
           <p className="text-sm text-muted-foreground max-w-xl mx-auto">
-            You sign in to QuickBooks once and approve read access. Njia Smart then copies invoices,
-            payments and balances so you can check them against the invoices raised here.
+            You sign in to QuickBooks once and approve access. From then on, every invoice issued
+            and payment recorded in Njia Smart is sent to QuickBooks automatically: customers,
+            invoices (with VAT as its own line) and payments linked to their invoices.
             {state.environment === "sandbox" &&
               " This site is connected to the QuickBooks sandbox (test) environment."}
           </p>
@@ -247,6 +288,88 @@ function QuickBooksPage() {
               ? `last refreshed ${formatDate(connection.last_synced_at)}`
               : "not refreshed yet — press Refresh"}
           </div>
+
+          {push && (
+            <div className="rounded-lg border bg-card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Sending to QuickBooks</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Issued invoices (not drafts) and recorded payments go across within seconds.
+                    Edits and deletions follow.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    disabled={pushing}
+                    onClick={() => void sendNow()}
+                    className="h-9 px-3 rounded-md border text-sm inline-flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <Send className={`h-4 w-4 ${pushing ? "animate-pulse" : ""}`} />
+                    {pushing ? "Sending…" : "Sync now"}
+                  </button>
+                  {isAdmin && (
+                    <button
+                      disabled={pushing}
+                      title="Queue every issued invoice and payment again. Ones already in this QuickBooks company are updated, not duplicated."
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Send every issued invoice and payment to QuickBooks again? Records already there are updated, not duplicated.",
+                          )
+                        )
+                          void sendNow(true);
+                      }}
+                      className="h-9 px-3 rounded-md border text-sm disabled:opacity-50"
+                    >
+                      Send all again
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                  {push.synced} in QuickBooks
+                </span>
+                {push.pending > 0 && (
+                  <span className="px-3 py-1 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
+                    {push.pending} sending
+                  </span>
+                )}
+                {push.waiting > 0 && (
+                  <span className="px-3 py-1 rounded-full bg-muted text-muted-foreground">
+                    {push.waiting} waiting for their invoice
+                  </span>
+                )}
+                {push.failed > 0 && (
+                  <span className="px-3 py-1 rounded-full bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200">
+                    {push.failed} failed
+                  </span>
+                )}
+              </div>
+              {push.problems.length > 0 && (
+                <ul className="divide-y rounded-md border text-sm">
+                  {push.problems.map((p: any) => (
+                    <li key={p.type + p.id} className="px-3 py-2 flex flex-wrap items-center gap-2">
+                      <span className="text-xs uppercase text-muted-foreground w-16">{p.type}</span>
+                      {p.type === "invoice" ? (
+                        <Link
+                          to="/accounts/$id"
+                          params={{ id: p.id }}
+                          className="text-primary hover:underline text-xs"
+                        >
+                          Open invoice
+                        </Link>
+                      ) : null}
+                      <span className="flex-1 min-w-0 break-words text-red-700 dark:text-red-300">
+                        {p.error}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           {overview && (
             <>

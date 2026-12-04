@@ -1,8 +1,30 @@
-# QuickBooks integration (company mirror, read-only)
+# QuickBooks integration (firm company)
 
-Njia Smart connects to **one** QuickBooks Online company (G.K. Nahashon & Company). It only **reads**:
-invoices, payments and balances. Nothing is ever written to QuickBooks, and the mirror never
-overwrites Njia Smart invoices.
+Njia Smart connects to **one** QuickBooks Online company (G.K. Nahashon & Company).
+
+**Njia Smart is the source of invoices and payments.** Accountants raise invoices and record
+payments in Njia Smart only; they are pushed to QuickBooks automatically, so nothing is typed twice.
+The read-only mirror below then checks QuickBooks against Njia Smart.
+
+## Push (Njia Smart → QuickBooks)
+
+- Database triggers on `invoices`, `invoice_items` and `payments` add rows to `qbo_sync_queue`
+  (one row per record, `pending`). Drafts are never pushed.
+- `pushPendingToQbo()` (`src/lib/integrations/qbo.push.server.ts`) sends them. It runs:
+  automatically from the browser of anyone with Accounts access while the system is open
+  (`useQboAutoPush`, within seconds of a change, and every 10 minutes), and from **Sync now**.
+- Clients become QuickBooks customers (matched by display name, else created; linked in
+  `qbo_customer_links`). Invoice lines use a Service item named after the line's item name or
+  service line (created on first use, posting to the "Services" income account). VAT is a separate
+  line on the item "VAT (Output)", posting to the liability account "VAT Output Payable".
+- Payments are linked to their invoice; a payment waits until its invoice is in QuickBooks.
+- Edits update the QuickBooks record; deletions delete it (payments before invoices).
+- Failures are retried automatically up to 5 times, then shown on the QuickBooks page.
+- `realm_id` records which company a record went to: connecting a different company (trial →
+  live) and pressing **Send all again** pushes everything to the new company without duplicates
+  in either.
+- In QuickBooks, turn on **Custom transaction numbers** (Settings → Sales) so invoice numbers
+  match Njia Smart.
 
 ## Where it lives
 
