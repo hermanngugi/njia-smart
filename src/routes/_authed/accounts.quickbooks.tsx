@@ -169,10 +169,9 @@ function QuickBooksPage() {
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">QuickBooks</h1>
+          <h1 className="text-2xl font-bold">QuickBooks</h1>
           <p className="text-sm text-muted-foreground">
-            Invoices and payments are raised here and sent to QuickBooks automatically, so the
-            accountant never types them twice. Below, QuickBooks is checked against Njia Smart.
+            Invoices and payments raised in Njia Smart are sent to QuickBooks automatically.
           </p>
         </div>
         {connection?.status === "connected" && (
@@ -289,6 +288,26 @@ function QuickBooksPage() {
               : "not refreshed yet — press Refresh"}
           </div>
 
+          {overview && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {[
+                ["Invoiced", money(overview.summary.invoiced), ""],
+                ["Paid", money(overview.summary.paid), "text-emerald-600"],
+                ["Outstanding", money(overview.summary.outstanding), ""],
+                [
+                  "Overdue",
+                  money(overview.summary.overdue),
+                  overview.summary.overdue > 0 ? "text-red-600" : "",
+                ],
+              ].map(([label, value, tone]) => (
+                <div key={label} className="rounded-lg border bg-card p-4">
+                  <div className={`text-lg font-semibold ${tone}`}>{value}</div>
+                  <div className="text-xs text-muted-foreground">{label}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {push && (
             <div className="rounded-lg border bg-card p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -373,24 +392,6 @@ function QuickBooksPage() {
 
           {overview && (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                {[
-                  ["Invoiced", money(overview.summary.invoiced), ""],
-                  ["Paid", money(overview.summary.paid), "text-emerald-600"],
-                  ["Outstanding", money(overview.summary.outstanding), ""],
-                  [
-                    "Overdue",
-                    money(overview.summary.overdue),
-                    overview.summary.overdue > 0 ? "text-red-600" : "",
-                  ],
-                ].map(([label, value, tone]) => (
-                  <div key={label} className="rounded-lg border bg-card px-3 py-2">
-                    <div className={`text-lg font-semibold ${tone}`}>{value}</div>
-                    <div className="text-xs text-muted-foreground">{label} (in QuickBooks)</div>
-                  </div>
-                ))}
-              </div>
-
               <div className="flex flex-wrap gap-2 text-sm">
                 <span
                   className={`px-3 py-1 rounded-full border ${overview.summary.differences ? "border-red-300 text-red-700" : ""}`}
