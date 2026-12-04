@@ -2,7 +2,7 @@ import { optionalSearch } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Link2, RefreshCw, Send, Unplug } from "lucide-react";
+import { ArrowLeft, Link2, RefreshCw, Send, Unplug } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
@@ -16,7 +16,6 @@ import {
   startQboCompanyAuthorization,
 } from "@/lib/integrations/qbo.functions";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
-import { AccountsTabs } from "@/components/accounts-tabs";
 
 const RESULTS: Record<string, string> = {
   connected:
@@ -162,9 +161,15 @@ function QuickBooksPage() {
 
   return (
     <div className="space-y-4">
+      <Link
+        to="/accounts"
+        className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+      >
+        <ArrowLeft className="h-3 w-3" /> Back to Accounts
+      </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Accounts & Billing</h1>
+          <h1 className="text-2xl font-bold">QuickBooks</h1>
           <p className="text-sm text-muted-foreground">
             Invoices and payments raised in Njia Smart are sent to QuickBooks automatically.
           </p>
@@ -207,8 +212,6 @@ function QuickBooksPage() {
           </div>
         )}
       </div>
-
-      <AccountsTabs active="/accounts/quickbooks" />
 
       {state.configured === false && (
         <div

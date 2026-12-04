@@ -15,11 +15,11 @@ import {
   Paperclip,
   Receipt,
   Download,
+  RefreshCw,
 } from "lucide-react";
 import { formatDate, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { ClientSelect } from "@/components/client-select";
-import { AccountsTabs } from "@/components/accounts-tabs";
 
 export const Route = createFileRoute("/_authed/accounts")({
   validateSearch: (s: Record<string, unknown>) =>
@@ -383,7 +383,15 @@ function AccountsPage() {
             {restricted ? `${rows.length} of your invoices` : `${rows.length} invoices`}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {!restricted && (
+            <Link
+              to="/accounts/quickbooks"
+              className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm font-medium"
+            >
+              <RefreshCw className="h-4 w-4" /> QuickBooks
+            </Link>
+          )}
           <button
             onClick={() => setPayOpen(true)}
             className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm font-medium"
@@ -400,8 +408,6 @@ function AccountsPage() {
           )}
         </div>
       </div>
-
-      {!restricted && <AccountsTabs active="/accounts" />}
 
       {/* KPIs: firm-wide totals are for Director/Admin only */}
       {!restricted && (
