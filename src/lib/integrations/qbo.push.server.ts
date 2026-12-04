@@ -1,0 +1,512 @@
+// Pushes invoices and payments raised in Njia Smart into the firm's QuickBooks company.
+// Njia Smart is the source: accountants raise invoices and record payments here once, and
+// QuickBooks receives a copy for the books. Database triggers fill public.qbo_sync_queue;
+// pushPendingToQbo() drains it.
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getFreshQboAccessToken, getQboConfig, qboApiBase } from "@/lib/integrations/qbo.server";
+import { getCompanyConnection } from "@/lib/integrations/qbo.company.server";
+
+const db = supabaseAdmin as any;
+type Json = Record<string, any>;
+type Conn = { id: string; external_account_id: string };
+
+const HOME_CURRENCY = "KES";
+const DEFAULT_ITEM = "Professional Services";
+const VAT_ITEM = "VAT (Output)";
+const VAT_ACCOUNT = "VAT Output Payable";
+/** Give up retrying automatically after this many failures (the Sync now button still retries). */
+const MAX_AUTO_ATTEMPTS = 5;
+
+class QboApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | null,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** One authenticated call to the QuickBooks Accounting API. */
+async function api(conn: Conn, method: "GET" | "POST", path: string, body?: Json): Promise<Json> {
+  const config = getQboConfig();
+  const sep = path.includes("?") ? "&" : "?";
+  const url = `${qboApiBase(config.environment)}/${encodeURIComponent(conn.external_account_id)}/${path}${sep}minorversion=75`;
+  const send = (token: string) =>
+    fetch(url, {
+      method,
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(25000),
+    });
+  let res = await send(await getFreshQboAccessToken(conn.id));
+  if (res.status === 401) res = await send(await getFreshQboAccessToken(conn.id, true));
+  const json = (await res.json().catch(() => null)) as Json | null;
+  const fault = json?.Fault?.Error?.[0];
+  if (!res.ok || fault) {
+    const msg = fault
+      ? [fault.Message, fault.Detail].filter(Boolean).join(": ")
+      : `HTTP ${res.status}`;
+    throw new QboApiError(res.status, fault?.code ?? null, msg.slice(0, 400));
+  }
+  return json ?? {};
+}
+
+/** QuickBooks query strings quote with single quotes; escape them. */
+const q = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+async function queryOne(conn: Conn, entity: string, where: string): Promise<Json | null> {
+  const sql = `select * from ${entity} where ${where} maxresults 1`;
+  const body = await api(conn, "GET", `query?query=${encodeURIComponent(sql)}`);
+  return body.QueryResponse?.[entity]?.[0] ?? null;
+}
+/** QuickBooks names can't contain colons and are limited in length. */
+const qbName = (s: string, max = 100) =>
+  s
+    .replace(/[:\t\n\r]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+const money = (n: unknown) => Math.round(Number(n || 0) * 100) / 100;
+
+/** Per-run cache so one push doesn't look the same item up twice. */
+type Ctx = { conn: Conn; realm: string; items: Map<string, string>; accounts: Map<string, string> };
+
+async function incomeAccountId(ctx: Ctx): Promise<string> {
+  if (ctx.accounts.has("income")) return ctx.accounts.get("income")!;
+  const acct =
+    (await queryOne(ctx.conn, "Account", "AccountType = 'Income' and Name = 'Services'")) ??
+    (await queryOne(ctx.conn, "Account", "AccountType = 'Income' and Active = true"));
+  if (!acct) throw new Error("QuickBooks has no income account to post fees to.");
+  ctx.accounts.set("income", acct.Id);
+  return acct.Id;
+}
+
+async function vatAccountId(ctx: Ctx): Promise<string> {
+  if (ctx.accounts.has("vat")) return ctx.accounts.get("vat")!;
+  let acct = await queryOne(ctx.conn, "Account", `Name = '${q(VAT_ACCOUNT)}'`);
+  if (!acct) {
+    const res = await api(ctx.conn, "POST", "account", {
+      Name: VAT_ACCOUNT,
+      AccountType: "Other Current Liability",
+      AccountSubType: "OtherCurrentLiabilities",
+      Description: "Output VAT charged on invoices raised in Njia Smart",
+    });
+    acct = res.Account;
+  }
+  if (!acct?.Id) throw new Error(`Could not create the "${VAT_ACCOUNT}" account in QuickBooks.`);
+  ctx.accounts.set("vat", acct.Id);
+  return acct.Id;
+}
+
+/** Find or create a Service item; VAT posts to a liability account, fees to income. */
+async function itemId(ctx: Ctx, rawName: string, kind: "fee" | "vat" = "fee"): Promise<string> {
+  const name = qbName(rawName || DEFAULT_ITEM) || DEFAULT_ITEM;
+  if (ctx.items.has(name)) return ctx.items.get(name)!;
+  let item = await queryOne(ctx.conn, "Item", `Name = '${q(name)}'`);
+  if (!item) {
+    const base = { Name: name, Type: "Service" };
+    try {
+      const account = kind === "vat" ? await vatAccountId(ctx) : await incomeAccountId(ctx);
+      item = (
+        await api(ctx.conn, "POST", "item", { ...base, IncomeAccountRef: { value: account } })
+      ).Item;
+    } catch (e) {
+      // Some companies refuse a liability account on an item: fall back to the income account.
+      if (kind !== "vat") throw e;
+      item = (
+        await api(ctx.conn, "POST", "item", {
+          ...base,
+          IncomeAccountRef: { value: await incomeAccountId(ctx) },
+        })
+      ).Item;
+    }
+  }
+  if (!item?.Id) throw new Error(`Could not create the "${name}" item in QuickBooks.`);
+  ctx.items.set(name, item.Id);
+  return item.Id;
+}
+
+function clientName(c: Json) {
+  const person = [c.first_name, c.last_name].filter(Boolean).join(" ").trim();
+  return qbName(c.company_name?.trim() || person || "Unnamed client");
+}
+
+/** The QuickBooks customer for a client, created on first use. */
+async function customerId(ctx: Ctx, clientId: string): Promise<string> {
+  const { data: link } = await db
+    .from("qbo_customer_links")
+    .select("qbo_customer_id")
+    .eq("client_id", clientId)
+    .eq("realm_id", ctx.realm)
+    .maybeSingle();
+  if (link) return link.qbo_customer_id;
+
+  const { data: c } = await db
+    .from("clients")
+    .select("id, company_name, first_name, last_name, email, phone, kra_pin")
+    .eq("id", clientId)
+    .maybeSingle();
+  if (!c) throw new Error("The client on this invoice no longer exists.");
+  const name = clientName(c);
+
+  let cust = await queryOne(ctx.conn, "Customer", `DisplayName = '${q(name)}'`);
+  if (!cust) {
+    const payload = (displayName: string) => ({
+      DisplayName: displayName,
+      ...(c.company_name ? { CompanyName: qbName(c.company_name) } : {}),
+      ...(c.first_name ? { GivenName: qbName(c.first_name, 25) } : {}),
+      ...(c.last_name ? { FamilyName: qbName(c.last_name, 25) } : {}),
+      ...(c.email ? { PrimaryEmailAddr: { Address: String(c.email).slice(0, 100) } } : {}),
+      ...(c.phone ? { PrimaryPhone: { FreeFormNumber: String(c.phone).slice(0, 30) } } : {}),
+      Notes: [c.kra_pin ? `KRA PIN: ${c.kra_pin}` : null, `Njia Smart client ${c.id}`]
+        .filter(Boolean)
+        .join("\n"),
+    });
+    try {
+      cust = (await api(ctx.conn, "POST", "customer", payload(name))).Customer;
+    } catch (e) {
+      // Name already used by a vendor or employee: make it unique with the KRA PIN.
+      if (!(e instanceof QboApiError) || e.code !== "6240") throw e;
+      const alt = qbName(`${name} (${c.kra_pin || String(c.id).slice(0, 8)})`);
+      cust = (await api(ctx.conn, "POST", "customer", payload(alt))).Customer;
+    }
+  }
+  if (!cust?.Id) throw new Error(`Could not create the customer "${name}" in QuickBooks.`);
+  await db
+    .from("qbo_customer_links")
+    .upsert({ client_id: clientId, realm_id: ctx.realm, qbo_customer_id: cust.Id });
+  return cust.Id;
+}
+
+async function readSyncToken(
+  ctx: Ctx,
+  entity: "invoice" | "payment",
+  id: string,
+): Promise<string | null> {
+  try {
+    const body = await api(ctx.conn, "GET", `${entity}/${encodeURIComponent(id)}`);
+    return body.Invoice?.SyncToken ?? body.Payment?.SyncToken ?? null;
+  } catch (e) {
+    if (e instanceof QboApiError && (e.status === 400 || e.status === 404)) return null; // deleted in QuickBooks
+    throw e;
+  }
+}
+
+async function pushInvoice(ctx: Ctx, row: Json): Promise<string | null> {
+  const existing = row.realm_id === ctx.realm ? row.qbo_id : null;
+  if (row.action === "delete") {
+    if (!existing) return null;
+    const token = await readSyncToken(ctx, "invoice", existing);
+    if (token !== null)
+      await api(ctx.conn, "POST", "invoice?operation=delete", { Id: existing, SyncToken: token });
+    return null;
+  }
+
+  const { data: inv } = await db.from("invoices").select("*").eq("id", row.local_id).maybeSingle();
+  if (!inv) return existing; // deleted meanwhile; its delete row follows
+  if (inv.status === "draft" && !existing) throw new Waiting("Still a draft in Njia Smart.");
+  if (inv.currency && inv.currency !== HOME_CURRENCY)
+    throw new Error(
+      `Invoice is in ${inv.currency}; QuickBooks only takes ${HOME_CURRENCY} for this company.`,
+    );
+
+  const { data: lines } = await db
+    .from("invoice_items")
+    .select("*")
+    .eq("invoice_id", inv.id)
+    .order("sort_order");
+
+  const Line: Json[] = [];
+  for (const l of lines ?? []) {
+    const amount = money(l.amount ?? Number(l.quantity || 1) * Number(l.unit_price || 0));
+    if (!amount) continue;
+    const qty = Number(l.quantity) || 1;
+    Line.push({
+      DetailType: "SalesItemLineDetail",
+      Amount: amount,
+      Description: l.description ? String(l.description).slice(0, 4000) : undefined,
+      SalesItemLineDetail: {
+        ItemRef: { value: await itemId(ctx, l.item_name || inv.service_line || DEFAULT_ITEM) },
+        Qty: qty,
+        UnitPrice: money(amount / qty),
+        ...(l.service_date ? { ServiceDate: l.service_date } : {}),
+      },
+    });
+  }
+  const net = money(inv.subtotal ?? inv.total);
+  const linesTotal = money(Line.reduce((s, l) => s + l.Amount, 0));
+  if (!Line.length || Math.abs(linesTotal - net) > 0.01) {
+    // No line items, or they don't add up to the invoice: post the net as one line so totals match.
+    Line.length = 0;
+    Line.push({
+      DetailType: "SalesItemLineDetail",
+      Amount: net,
+      Description: inv.service_line ? `${inv.service_line} services` : undefined,
+      SalesItemLineDetail: {
+        ItemRef: { value: await itemId(ctx, inv.service_line || DEFAULT_ITEM) },
+        Qty: 1,
+        UnitPrice: net,
+      },
+    });
+  }
+  const vat = money(inv.vat_amount);
+  if (vat > 0) {
+    Line.push({
+      DetailType: "SalesItemLineDetail",
+      Amount: vat,
+      Description: `VAT${inv.vat_rate ? ` ${Number(inv.vat_rate)}%` : ""}`,
+      SalesItemLineDetail: {
+        ItemRef: { value: await itemId(ctx, VAT_ITEM, "vat") },
+        Qty: 1,
+        UnitPrice: vat,
+      },
+    });
+  }
+
+  const body: Json = {
+    CustomerRef: { value: await customerId(ctx, inv.client_id) },
+    DocNumber: String(inv.invoice_number ?? "").slice(0, 21) || undefined,
+    TxnDate: inv.issue_date ?? undefined,
+    DueDate: inv.due_date ?? undefined,
+    PrivateNote: [inv.memo, inv.notes, `Njia Smart invoice ${inv.id}`]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 4000),
+    Line,
+  };
+
+  if (existing) {
+    const token = await readSyncToken(ctx, "invoice", existing);
+    if (token !== null) {
+      const res = await api(ctx.conn, "POST", "invoice", {
+        ...body,
+        Id: existing,
+        SyncToken: token,
+        sparse: true,
+      });
+      return res.Invoice.Id;
+    }
+  }
+  const res = await api(ctx.conn, "POST", `invoice?requestid=${requestId(ctx, row)}`, body);
+  return res.Invoice.Id;
+}
+
+class Waiting extends Error {}
+
+/**
+ * QuickBooks treats a repeated create with the same requestid as the same request and returns
+ * the original record. So if a create succeeded but the reply was lost (timeout), the retry
+ * doesn't add a duplicate invoice or payment to the books.
+ */
+function requestId(ctx: Ctx, row: Json) {
+  return `${String(row.local_id).replace(/-/g, "")}${ctx.realm.slice(-6)}`.slice(0, 50);
+}
+
+async function pushPayment(ctx: Ctx, row: Json): Promise<string | null> {
+  const existing = row.realm_id === ctx.realm ? row.qbo_id : null;
+  if (row.action === "delete") {
+    if (!existing) return null;
+    const token = await readSyncToken(ctx, "payment", existing);
+    if (token !== null)
+      await api(ctx.conn, "POST", "payment?operation=delete", { Id: existing, SyncToken: token });
+    return null;
+  }
+  const { data: p } = await db.from("payments").select("*").eq("id", row.local_id).maybeSingle();
+  if (!p) return existing;
+  const { data: link } = await db
+    .from("qbo_sync_queue")
+    .select("qbo_id, realm_id, status")
+    .eq("local_type", "invoice")
+    .eq("local_id", p.invoice_id)
+    .maybeSingle();
+  if (!link?.qbo_id || link.realm_id !== ctx.realm)
+    throw new Waiting("Waiting for its invoice to reach QuickBooks first.");
+
+  const { data: inv } = await db
+    .from("invoices")
+    .select("client_id")
+    .eq("id", p.invoice_id)
+    .maybeSingle();
+  const amount = money(p.amount);
+  const body: Json = {
+    CustomerRef: { value: await customerId(ctx, inv?.client_id ?? p.client_id) },
+    TotalAmt: amount,
+    TxnDate: p.payment_date ?? undefined,
+    ...(p.reference ? { PaymentRefNum: String(p.reference).slice(0, 21) } : {}),
+    PrivateNote: [p.method ? `Method: ${p.method}` : null, p.notes, `Njia Smart payment ${p.id}`]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 4000),
+    Line: [{ Amount: amount, LinkedTxn: [{ TxnId: link.qbo_id, TxnType: "Invoice" }] }],
+  };
+  if (existing) {
+    const token = await readSyncToken(ctx, "payment", existing);
+    if (token !== null) {
+      const res = await api(ctx.conn, "POST", "payment", {
+        ...body,
+        Id: existing,
+        SyncToken: token,
+        sparse: true,
+      });
+      return res.Payment.Id;
+    }
+  }
+  const res = await api(ctx.conn, "POST", `payment?requestid=${requestId(ctx, row)}`, body);
+  return res.Payment.Id;
+}
+
+/**
+ * Send everything waiting in the queue. Order matters: removed payments first (QuickBooks
+ * won't delete an invoice that still has a payment), then invoices, then payments, then
+ * removed invoices. Safe to call often and from several places; each row is claimed first.
+ */
+export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: number } = {}) {
+  const { connection } = await getCompanyConnection();
+  if (!connection || connection.status !== "connected" || !connection.external_account_id)
+    return { connected: false, pushed: 0, failed: 0, waiting: 0 };
+  const ctx: Ctx = {
+    conn: connection,
+    realm: connection.external_account_id,
+    items: new Map(),
+    accounts: new Map(),
+  };
+
+  const statuses = ["pending", "waiting", "failed", "processing"];
+  const { data: rows } = await db
+    .from("qbo_sync_queue")
+    .select("*")
+    .in("status", statuses)
+    .order("dirty_at")
+    .limit(opts.limit ?? 100);
+  const stale = Date.now() - 5 * 60_000; // a push that crashed mid-way leaves rows "processing"
+  const due = (rows ?? []).filter((r: Json) =>
+    r.status === "processing"
+      ? new Date(r.updated_at).getTime() < stale
+      : r.status !== "failed" || opts.retryFailed || r.attempts < MAX_AUTO_ATTEMPTS,
+  );
+  const rank = (r: Json) =>
+    r.local_type === "payment" && r.action === "delete"
+      ? 0
+      : r.local_type === "invoice" && r.action === "upsert"
+        ? 1
+        : r.local_type === "payment"
+          ? 2
+          : 3;
+  due.sort((a: Json, b: Json) => rank(a) - rank(b));
+
+  let pushed = 0;
+  let failed = 0;
+  let waiting = 0;
+  for (const row of due) {
+    // Claim the row so two tabs pushing at once don't both send it.
+    const { data: claimed } = await db
+      .from("qbo_sync_queue")
+      .update({ status: "processing", updated_at: new Date().toISOString() })
+      .eq("local_type", row.local_type)
+      .eq("local_id", row.local_id)
+      .eq("dirty_at", row.dirty_at)
+      .in("status", statuses)
+      .select("local_id")
+      .maybeSingle();
+    if (!claimed) continue;
+
+    const now = new Date().toISOString();
+    try {
+      const qboId =
+        row.local_type === "invoice" ? await pushInvoice(ctx, row) : await pushPayment(ctx, row);
+      if (row.action === "delete") {
+        await db
+          .from("qbo_sync_queue")
+          .delete()
+          .eq("local_type", row.local_type)
+          .eq("local_id", row.local_id)
+          .eq("dirty_at", row.dirty_at);
+      } else {
+        // If the record changed while we were pushing, dirty_at moved on and it stays pending.
+        await db
+          .from("qbo_sync_queue")
+          .update({
+            status: "synced",
+            qbo_id: qboId,
+            realm_id: ctx.realm,
+            last_error: null,
+            attempts: 0,
+            synced_at: now,
+            updated_at: now,
+          })
+          .eq("local_type", row.local_type)
+          .eq("local_id", row.local_id)
+          .eq("dirty_at", row.dirty_at);
+      }
+      pushed++;
+    } catch (e) {
+      const isWaiting = e instanceof Waiting;
+      const message = e instanceof Error ? e.message : "Unknown error";
+      await db
+        .from("qbo_sync_queue")
+        .update({
+          status: isWaiting ? "waiting" : "failed",
+          last_error: message.slice(0, 500),
+          attempts: isWaiting ? row.attempts : row.attempts + 1,
+          updated_at: now,
+        })
+        .eq("local_type", row.local_type)
+        .eq("local_id", row.local_id)
+        .eq("status", "processing");
+      if (isWaiting) waiting++;
+      else failed++;
+    }
+  }
+  return { connected: true, pushed, failed, waiting };
+}
+
+/** Counts for the QuickBooks page. */
+export async function pushQueueSummary() {
+  const { data } = await db
+    .from("qbo_sync_queue")
+    .select("local_type, status, last_error, local_id, updated_at");
+  const rows = (data ?? []) as Json[];
+  const count = (s: string) => rows.filter((r) => r.status === s).length;
+  return {
+    synced: count("synced"),
+    pending: count("pending") + count("processing"),
+    waiting: count("waiting"),
+    failed: count("failed"),
+    problems: rows
+      .filter((r) => r.status === "failed")
+      .slice(0, 20)
+      .map((r) => ({ type: r.local_type, id: r.local_id, error: r.last_error, at: r.updated_at })),
+  };
+}
+
+/** Queue every already-issued invoice and its payments (first connection, or after switching company). */
+export async function queueExistingRecords() {
+  const { data: invs } = await db.from("invoices").select("id").neq("status", "draft");
+  const { data: pays } = await db.from("payments").select("id");
+  const now = new Date().toISOString();
+  const rows = [
+    ...(invs ?? []).map((r: Json) => ({ local_type: "invoice", local_id: r.id })),
+    ...(pays ?? []).map((r: Json) => ({ local_type: "payment", local_id: r.id })),
+  ];
+  for (let i = 0; i < rows.length; i += 500) {
+    // Rows already pushed to this company keep their QuickBooks id and are updated, not duplicated.
+    await db.from("qbo_sync_queue").upsert(
+      rows.slice(i, i + 500).map((r) => ({
+        ...r,
+        action: "upsert",
+        status: "pending",
+        attempts: 0,
+        last_error: null,
+        dirty_at: now,
+        updated_at: now,
+      })),
+      { onConflict: "local_type,local_id" },
+    );
+  }
+  return { queued: rows.length };
+}

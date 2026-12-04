@@ -39,6 +39,7 @@ import { NAV_MODULE_BY_PATH } from "@/lib/permissions";
 import { useChatUnreadCount } from "@/hooks/use-chat-unread-count";
 import { useChatDelivery } from "@/hooks/use-chat-delivery";
 import { useNotificationSound } from "@/hooks/use-notification-sound";
+import { useQboAutoPush } from "@/hooks/use-qbo-auto-push";
 import { SoundToggle } from "./sound-toggle";
 import { Reminders } from "./reminders";
 import { OfflineIndicator } from "./offline-indicator";
@@ -111,6 +112,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Marks incoming chat messages as delivered while the app is open (the second grey tick).
   useChatDelivery();
   useNotificationSound();
+  // Sends new invoices and payments to QuickBooks while Accounts staff are online.
+  useQboAutoPush();
 
   useEffect(() => {
     try {

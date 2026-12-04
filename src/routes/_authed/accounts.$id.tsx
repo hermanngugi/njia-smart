@@ -7,6 +7,7 @@ import { ArrowLeft, Plus, Trash2, Printer, Save, Paperclip, FileText, Mail } fro
 import { formatDate, formatDateTime, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { allowedKinds } from "@/lib/client-email-rules";
+import { QboSyncBadge } from "@/components/qbo-sync-badge";
 
 export const Route = createFileRoute("/_authed/accounts/$id")({ component: InvoiceDetail });
 
@@ -256,6 +257,9 @@ function InvoiceDetail() {
             >
               {inv.status}
             </span>
+            <div className="print:hidden">
+              <QboSyncBadge invoiceId={inv.id} />
+            </div>
             {inv.status === "paid" && inv.paid_at && (
               <div className="text-[11px] text-muted-foreground mt-1">
                 Paid {formatDateTime(inv.paid_at)}

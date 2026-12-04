@@ -11,6 +11,7 @@ import {
   tokenExpiryDates,
 } from "@/lib/integrations/qbo.server";
 import { assertCompanyAccess } from "@/lib/integrations/qbo.company.server";
+import { queueExistingRecords } from "@/lib/integrations/qbo.push.server";
 
 const adminDb = supabaseAdmin as any;
 
@@ -147,6 +148,13 @@ export const Route = createFileRoute("/api/integrations/qbo/callback")({
             refreshTokenExpiresAt: expiries.refreshTokenExpiresAt,
             connectedBy: authorizationState.initiated_by,
           });
+          // Queue every issued invoice and payment so the books catch up with Njia Smart.
+          // Records already pushed to this same company are updated, not duplicated.
+          try {
+            await queueExistingRecords();
+          } catch {
+            /* the "Send all again" button on the QuickBooks page can do this later */
+          }
           return Response.redirect(returnUrl(config.redirectUri, "connected"), 303);
         } catch (error) {
           // Never log authorization codes, tokens, secrets or raw provider payloads.
