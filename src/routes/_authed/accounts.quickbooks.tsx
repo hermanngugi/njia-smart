@@ -2,7 +2,7 @@ import { optionalSearch } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Link2, RefreshCw, Send, Unplug } from "lucide-react";
+import { Link2, RefreshCw, Send, Unplug } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
@@ -16,6 +16,7 @@ import {
   startQboCompanyAuthorization,
 } from "@/lib/integrations/qbo.functions";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
+import { AccountsTabs } from "@/components/accounts-tabs";
 
 const RESULTS: Record<string, string> = {
   connected:
@@ -161,18 +162,11 @@ function QuickBooksPage() {
 
   return (
     <div className="space-y-4">
-      <Link
-        to="/accounts"
-        className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
-      >
-        <ArrowLeft className="h-3 w-3" /> Back to Accounts
-      </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">QuickBooks</h1>
+          <h1 className="text-2xl font-bold">Accounts & Billing</h1>
           <p className="text-sm text-muted-foreground">
-            Invoices and payments are raised here and sent to QuickBooks automatically, so the
-            accountant never types them twice. Below, QuickBooks is checked against Njia Smart.
+            Invoices and payments raised in Njia Smart are sent to QuickBooks automatically.
           </p>
         </div>
         {connection?.status === "connected" && (
@@ -213,6 +207,8 @@ function QuickBooksPage() {
           </div>
         )}
       </div>
+
+      <AccountsTabs active="/accounts/quickbooks" />
 
       {state.configured === false && (
         <div
@@ -288,6 +284,26 @@ function QuickBooksPage() {
               ? `last refreshed ${formatDate(connection.last_synced_at)}`
               : "not refreshed yet — press Refresh"}
           </div>
+
+          {overview && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {[
+                ["Invoiced", money(overview.summary.invoiced), ""],
+                ["Paid", money(overview.summary.paid), "text-emerald-600"],
+                ["Outstanding", money(overview.summary.outstanding), ""],
+                [
+                  "Overdue",
+                  money(overview.summary.overdue),
+                  overview.summary.overdue > 0 ? "text-red-600" : "",
+                ],
+              ].map(([label, value, tone]) => (
+                <div key={label} className="rounded-lg border bg-card p-4">
+                  <div className={`text-lg font-semibold ${tone}`}>{value}</div>
+                  <div className="text-xs text-muted-foreground">{label}</div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {push && (
             <div className="rounded-lg border bg-card p-4 space-y-3">
@@ -373,24 +389,6 @@ function QuickBooksPage() {
 
           {overview && (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                {[
-                  ["Invoiced", money(overview.summary.invoiced), ""],
-                  ["Paid", money(overview.summary.paid), "text-emerald-600"],
-                  ["Outstanding", money(overview.summary.outstanding), ""],
-                  [
-                    "Overdue",
-                    money(overview.summary.overdue),
-                    overview.summary.overdue > 0 ? "text-red-600" : "",
-                  ],
-                ].map(([label, value, tone]) => (
-                  <div key={label} className="rounded-lg border bg-card px-3 py-2">
-                    <div className={`text-lg font-semibold ${tone}`}>{value}</div>
-                    <div className="text-xs text-muted-foreground">{label} (in QuickBooks)</div>
-                  </div>
-                ))}
-              </div>
-
               <div className="flex flex-wrap gap-2 text-sm">
                 <span
                   className={`px-3 py-1 rounded-full border ${overview.summary.differences ? "border-red-300 text-red-700" : ""}`}
