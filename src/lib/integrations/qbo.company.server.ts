@@ -70,11 +70,26 @@ async function request(
   let response = await send(await getFreshQboAccessToken(connection.id));
   if (response.status === 401)
     response = await send(await getFreshQboAccessToken(connection.id, true));
-  if (!response.ok)
+  if (!response.ok) {
+    // Intuit explains refusals in a "Fault" block (never contains tokens). Show it so the cause is visible.
+    const detail = await response
+      .json()
+      .then((b: any) => {
+        const f = b?.fault ?? b?.Fault ?? b;
+        const e = f?.error?.[0] ?? f?.Error?.[0] ?? f;
+        return [e?.code ?? e?.Code, e?.message ?? e?.Message, e?.detail ?? e?.Detail ?? e?.error_description]
+          .filter((x) => typeof x === "string" && x)
+          .join(" – ")
+          .slice(0, 240);
+      })
+      .catch(() => "");
+    const tid = response.headers.get("intuit_tid");
+    console.error("[QBO] request failed", response.status, detail, tid ?? "");
     throw new QboCompanyError(
       `http_${response.status}`,
-      `QuickBooks request failed (HTTP ${response.status}).`,
+      `QuickBooks request failed (HTTP ${response.status}${detail ? `: ${detail}` : ""}).`,
     );
+  }
   const body = await response.json().catch(() => null);
   if (!body || typeof body !== "object")
     throw new QboCompanyError("invalid_response", "QuickBooks returned an invalid response.");
