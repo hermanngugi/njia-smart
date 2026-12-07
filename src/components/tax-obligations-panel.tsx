@@ -439,7 +439,7 @@ export function TaxObligations({
     if (!billFor) return;
     setBillBusy(true);
     try {
-      const { data: numRes, error: numErr } = await supabase.rpc("next_invoice_number");
+      const { data: numRes, error: numErr } = await supabase.rpc("allocate_invoice_number");
       if (numErr) throw numErr;
       const {
         data: { user },

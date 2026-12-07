@@ -192,7 +192,7 @@ function AccountsPage() {
   async function createInvoice(e: React.FormEvent) {
     e.preventDefault();
     if (!form.client_id) return toast.error("Select a client");
-    const { data: numRes, error: numErr } = await supabase.rpc("next_invoice_number");
+    const { data: numRes, error: numErr } = await supabase.rpc("allocate_invoice_number");
     if (numErr) return toast.error(numErr.message);
     const {
       data: { user },
