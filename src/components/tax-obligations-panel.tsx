@@ -445,16 +445,15 @@ export function TaxObligations({
         data: { user },
       } = await supabase.auth.getUser();
       const today = new Date().toISOString().slice(0, 10);
-      const due = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
       const { data: inv, error: invErr } = await supabase
         .from("invoices")
         .insert({
           invoice_number: numRes,
           client_id: clientId,
           issue_date: today,
-          due_date: due,
+          due_date: today,
           service_line: "Tax",
-          vat_rate: 16,
+          vat_rate: 0,
           created_by: user?.id ?? null,
         } as any)
         .select()

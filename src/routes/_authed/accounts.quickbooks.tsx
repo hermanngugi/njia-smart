@@ -171,7 +171,8 @@ function QuickBooksPage() {
         <div>
           <h1 className="text-2xl font-bold">QuickBooks</h1>
           <p className="text-sm text-muted-foreground">
-            Invoices and payments raised in Njia Smart are sent to QuickBooks automatically.
+            Invoices and payments raised in Njia Smart are sent to QuickBooks automatically, and
+            payments or invoices entered in QuickBooks are brought back here.
           </p>
         </div>
         {connection?.status === "connected" && (
@@ -181,7 +182,23 @@ function QuickBooksPage() {
               onClick={() =>
                 void run("refresh", async () => {
                   const r = await refresh();
-                  toast.success(`Loaded ${r.invoices} invoices and ${r.payments} payments`);
+                  toast.success(
+                    `Loaded ${r.invoices} invoices and ${r.payments} payments` +
+                      (r.pulled.invoices_added || r.pulled.payments_added
+                        ? ` · added ${r.pulled.invoices_added} invoices and ${r.pulled.payments_added} payments from QuickBooks`
+                        : ""),
+                  );
+                  if (r.pulled.skipped.length)
+                    toast.message(
+                      `${r.pulled.skipped.length} QuickBooks records were not brought in`,
+                      {
+                        description: r.pulled.skipped
+                          .slice(0, 4)
+                          .map((x: { what: string; why: string }) => `${x.what}: ${x.why}`)
+                          .join("\n"),
+                        duration: 15000,
+                      },
+                    );
                   await reload();
                 })
               }

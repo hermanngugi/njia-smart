@@ -74,7 +74,29 @@ const qbName = (s: string, max = 100) =>
 const money = (n: unknown) => Math.round(Number(n || 0) * 100) / 100;
 
 /** Per-run cache so one push doesn't look the same item up twice. */
-type Ctx = { conn: Conn; realm: string; items: Map<string, string>; accounts: Map<string, string> };
+type Ctx = {
+  conn: Conn;
+  realm: string;
+  items: Map<string, string>;
+  accounts: Map<string, string>;
+  terms: Map<string, string | null>;
+};
+
+/** "Due on receipt" when due on the issue date, otherwise "Net N" if QuickBooks has that term. */
+async function termId(
+  ctx: Ctx,
+  issue?: string | null,
+  due?: string | null,
+): Promise<string | null> {
+  if (!issue || !due) return null;
+  const days = Math.round((Date.parse(due) - Date.parse(issue)) / 86400000);
+  const name = days <= 0 ? "Due on receipt" : `Net ${days}`;
+  if (!ctx.terms.has(name)) {
+    const t = await queryOne(ctx.conn, "Term", `Name = '${q(name)}'`).catch(() => null);
+    ctx.terms.set(name, t?.Id ?? null);
+  }
+  return ctx.terms.get(name) ?? null;
+}
 
 async function incomeAccountId(ctx: Ctx): Promise<string> {
   if (ctx.accounts.has("income")) return ctx.accounts.get("income")!;
@@ -268,11 +290,17 @@ async function pushInvoice(ctx: Ctx, row: Json): Promise<string | null> {
     });
   }
 
+  const term = await termId(ctx, inv.issue_date, inv.due_date);
   const body: Json = {
     CustomerRef: { value: await customerId(ctx, inv.client_id) },
     DocNumber: String(inv.invoice_number ?? "").slice(0, 21) || undefined,
     TxnDate: inv.issue_date ?? undefined,
     DueDate: inv.due_date ?? undefined,
+    ...(term ? { SalesTermRef: { value: term } } : {}),
+    // Shown on the printed invoice, as the memo and notes are on the Njia Smart invoice.
+    ...([inv.memo, inv.notes].filter(Boolean).length
+      ? { CustomerMemo: { value: [inv.memo, inv.notes].filter(Boolean).join("\n").slice(0, 1000) } }
+      : {}),
     PrivateNote: [inv.memo, inv.notes, `Njia Smart invoice ${inv.id}`]
       .filter(Boolean)
       .join("\n")
@@ -374,6 +402,7 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
     realm: connection.external_account_id,
     items: new Map(),
     accounts: new Map(),
+    terms: new Map(),
   };
 
   const statuses = ["pending", "waiting", "failed", "processing"];

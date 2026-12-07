@@ -153,3 +153,28 @@ export const queueAllForQbo = createServerFn({ method: "POST" })
     await assertCompanyAccess(context.userId, "manage");
     return queueExistingRecords();
   });
+
+/**
+ * One round trip for the browser's background job: send what is queued, then (at most every
+ * few minutes, whoever calls) read QuickBooks and bring in payments and invoices entered there.
+ */
+export const syncQboNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: canView } = await context.supabase.rpc("can_view_module", {
+      _user_id: context.userId,
+      _module: "accounts",
+    });
+    if (!canView) return { connected: false as const };
+    try {
+      const { connection } = await getCompanyConnection();
+      if (!connection || connection.status !== "connected") return { connected: false as const };
+      await pushPendingToQbo({});
+      const last = connection.last_synced_at ? Date.parse(connection.last_synced_at) : 0;
+      if (Date.now() - last < 4 * 60_000) return { connected: true as const, pulled: null };
+      const r = await syncCompany(connection.id);
+      return { connected: true as const, pulled: r.pulled };
+    } catch {
+      return { connected: false as const };
+    }
+  });
