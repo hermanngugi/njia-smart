@@ -103,13 +103,12 @@ function AccountsPage() {
   const [handlerFilter, setHandlerFilter] = useState<string>("all"); // "all" | "none" | user id
   const [open, setOpen] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
-  const in30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
   const [form, setForm] = useState<any>({
     client_id: "",
     issue_date: today,
-    due_date: in30,
+    due_date: today,
     service_line: "Audit",
-    vat_rate: 16,
+    vat_rate: 0,
     notes: "",
     initial_amount: 0,
     initial_description: "Professional services",
@@ -193,7 +192,7 @@ function AccountsPage() {
   async function createInvoice(e: React.FormEvent) {
     e.preventDefault();
     if (!form.client_id) return toast.error("Select a client");
-    const { data: numRes, error: numErr } = await supabase.rpc("next_invoice_number");
+    const { data: numRes, error: numErr } = await supabase.rpc("allocate_invoice_number");
     if (numErr) return toast.error(numErr.message);
     const {
       data: { user },

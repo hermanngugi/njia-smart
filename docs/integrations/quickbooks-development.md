@@ -2,9 +2,10 @@
 
 Njia Smart connects to **one** QuickBooks Online company (G.K. Nahashon & Company).
 
-**Njia Smart is the source of invoices and payments.** Accountants raise invoices and record
-payments in Njia Smart only; they are pushed to QuickBooks automatically, so nothing is typed twice.
-The read-only mirror below then checks QuickBooks against Njia Smart.
+**Njia Smart is the main system, and the two stay in step both ways.** Invoices and payments
+raised in Njia Smart are pushed to QuickBooks. Payments, and invoices, entered directly in
+QuickBooks are brought back into Njia Smart (see "Pull" below). New invoices default to 0% VAT and
+"Due on receipt" in both.
 
 ## Push (Njia Smart → QuickBooks)
 
@@ -25,6 +26,23 @@ The read-only mirror below then checks QuickBooks against Njia Smart.
   in either.
 - In QuickBooks, turn on **Custom transaction numbers** (Settings → Sales) so invoice numbers
   match Njia Smart.
+
+## Pull (QuickBooks → Njia Smart)
+
+`importFromQuickBooks()` (`qbo.pull.server.ts`) runs at the end of every refresh (the **Refresh**
+button, and automatically at most every ~4 minutes from any open browser via `syncQboNow`).
+
+- A **payment** entered in QuickBooks and applied to one invoice that exists in both places is
+  recorded on the Njia Smart invoice, which then shows the new paid amount and status.
+  Payments covering several invoices, or not applied to an invoice, are not imported (listed after Refresh).
+- An **invoice** entered in QuickBooks is created in Njia Smart (0% VAT) when its customer matches a
+  client: by existing link, by name, or by the KRA PIN in the customer's notes. It is kept only if
+  its total equals QuickBooks' total.
+- Records already in both places (same invoice number, or already linked) are never changed or
+  duplicated. Nothing is deleted or voided by the pull.
+- Imported records are marked as already in QuickBooks (`app.qbo_import`, set inside
+  `qbo_import_payment` / `qbo_import_invoice`), so the push job does not send them back.
+- Migration `20261207100000_qbo_two_way_and_defaults` must be applied first.
 
 ## Where it lives
 

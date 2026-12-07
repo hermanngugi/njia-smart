@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getFreshQboAccessToken, getQboConfig, qboApiBase } from "@/lib/integrations/qbo.server";
 import { getModuleAccess } from "@/lib/permissions";
 import type { AppRole } from "@/lib/auth";
+import { importFromQuickBooks, type PullResult } from "@/lib/integrations/qbo.pull.server";
 
 const db = supabaseAdmin as any;
 type Json = Record<string, any>;
@@ -51,7 +52,7 @@ export async function getCompanyConnection() {
   return { environment: config.environment, connection: data ?? null };
 }
 
-async function request(
+export async function request(
   connection: { id: string; external_account_id: string },
   path: string,
 ): Promise<Json> {
@@ -77,7 +78,11 @@ async function request(
       .then((b: any) => {
         const f = b?.fault ?? b?.Fault ?? b;
         const e = f?.error?.[0] ?? f?.Error?.[0] ?? f;
-        return [e?.code ?? e?.Code, e?.message ?? e?.Message, e?.detail ?? e?.Detail ?? e?.error_description]
+        return [
+          e?.code ?? e?.Code,
+          e?.message ?? e?.Message,
+          e?.detail ?? e?.Detail ?? e?.error_description,
+        ]
           .filter((x) => typeof x === "string" && x)
           .join(" – ")
           .slice(0, 240);
@@ -230,7 +235,19 @@ export async function syncCompany(integrationId: string) {
     })
     .eq("id", integrationId);
 
-  return { invoices: invoiceRows.length, payments: paymentRows.length };
+  // Bring in what was entered directly in QuickBooks. A problem here must not fail the refresh.
+  let pulled: PullResult = { invoices_added: 0, payments_added: 0, skipped: [] };
+  try {
+    pulled = await importFromQuickBooks(connection, invoices, payments);
+  } catch (e) {
+    console.error("[QBO] import failed", e instanceof Error ? e.message : e);
+    pulled.skipped.push({
+      what: "Import from QuickBooks",
+      why: "could not run; try Refresh again",
+    });
+  }
+
+  return { invoices: invoiceRows.length, payments: paymentRows.length, pulled };
 }
 
 async function fetchAll(
