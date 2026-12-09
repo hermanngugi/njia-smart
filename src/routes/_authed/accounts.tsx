@@ -15,8 +15,8 @@ import {
   Paperclip,
   Receipt,
   Download,
-  RefreshCw,
 } from "lucide-react";
+import { AccountsTabs } from "@/components/accounts-tabs";
 import { formatDate, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { ClientSelect } from "@/components/client-select";
@@ -375,23 +375,16 @@ function AccountsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      {!restricted && <AccountsTabs active="invoices" />}
       <div className="flex flex-wrap items-center gap-3 justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Accounts & Billing</h1>
+          <h1 className="text-2xl font-semibold">Invoices & payments</h1>
           <p className="text-sm text-muted-foreground">
             {restricted ? `${rows.length} of your invoices` : `${rows.length} invoices`}
           </p>
         </div>
         <div className="flex gap-2">
-          {!restricted && (
-            <Link
-              to="/accounts/quickbooks"
-              className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm font-medium"
-            >
-              <RefreshCw className="h-4 w-4" /> QuickBooks
-            </Link>
-          )}
           <button
             onClick={() => setPayOpen(true)}
             className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm font-medium"
@@ -518,7 +511,6 @@ function AccountsPage() {
               <th className="text-left p-3">Customer</th>
               <th className="text-left p-3">Date</th>
               <th className="text-left p-3">Due</th>
-              <th className="text-left p-3">Terms</th>
               <th className="text-left p-3">Item</th>
               <th className="text-right p-3">Collected</th>
               <th className="text-right p-3">Due receipt</th>
@@ -530,7 +522,7 @@ function AccountsPage() {
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={11} className="p-8 text-center text-muted-foreground">
+                <td colSpan={10} className="p-8 text-center text-muted-foreground">
                   No invoices match this view.
                 </td>
               </tr>
@@ -552,8 +544,12 @@ function AccountsPage() {
                   </td>
                   <td className="p-3">{r.clients?.company_name ?? "—"}</td>
                   <td className="p-3">{formatDate(r.issue_date)}</td>
-                  <td className="p-3">{formatDate(r.due_date)}</td>
-                  <td className="p-3 whitespace-nowrap">{termsOf(r.issue_date, r.due_date)}</td>
+                  <td className="p-3 whitespace-nowrap">
+                    {formatDate(r.due_date)}
+                    <div className="text-xs text-muted-foreground">
+                      {termsOf(r.issue_date, r.due_date)}
+                    </div>
+                  </td>
                   <td className="p-3 max-w-[260px] truncate" title={item}>
                     {item || "—"}
                   </td>
@@ -608,7 +604,7 @@ function AccountsPage() {
       {/* Recent payments (includes standalone) */}
       <div className="rounded-lg border bg-card overflow-x-auto">
         <div className="p-3 border-b flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Recent Payments</h2>
+          <h2 className="text-sm font-semibold">Recent payments</h2>
           <span className="text-xs text-muted-foreground">{payments.length} shown</span>
         </div>
         <table className="w-full text-sm">
