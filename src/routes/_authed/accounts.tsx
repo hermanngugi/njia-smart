@@ -20,6 +20,7 @@ import {
 import { formatDate, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { ClientSelect } from "@/components/client-select";
+import { PettyCashExpenses } from "@/components/petty-cash-expenses";
 
 export const Route = createFileRoute("/_authed/accounts")({
   validateSearch: (s: Record<string, unknown>) =>
@@ -84,14 +85,17 @@ function csvCell(v: any) {
 }
 
 function AccountsPage() {
-  const { isAdmin, user } = useAuth();
+  const { isAdmin, user, roles } = useAuth();
+  const canPetty = roles.some((r) =>
+    ["director", "admin", "accountant", "accounts_assistant"].includes(r),
+  );
   // Director/Admin see the whole book. Everyone else only sees invoices raised
   // on their own clients (enforced by RLS too) and never the firm-wide totals.
   const restricted = !isAdmin;
   const search = Route.useSearch();
   const [rows, setRows] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
-  const [view, setView] = useState<"invoices" | "payments">("invoices");
+  const [view, setView] = useState<"invoices" | "payments" | "petty">("invoices");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [amountFilter, setAmountFilter] = useState<"all" | "outstanding" | "overdue" | "collected">(
@@ -412,7 +416,10 @@ function AccountsPage() {
       </div>
 
       <div className="inline-flex rounded-lg border bg-muted/40 p-1 text-sm" role="tablist">
-        {(["invoices", "payments"] as const).map((v) => (
+        {(canPetty
+          ? (["invoices", "payments", "petty"] as const)
+          : (["invoices", "payments"] as const)
+        ).map((v) => (
           <button
             key={v}
             role="tab"
@@ -420,10 +427,12 @@ function AccountsPage() {
             onClick={() => setView(v)}
             className={`px-4 h-8 rounded-md font-medium capitalize ${view === v ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
           >
-            {v}
+            {v === "petty" ? "Petty cash & expenses" : v}
           </button>
         ))}
       </div>
+
+      {view === "petty" && canPetty && <PettyCashExpenses />}
 
       {view === "invoices" && (
         <>
