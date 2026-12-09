@@ -2,8 +2,7 @@ import { optionalSearch } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Link2, RefreshCw, Send, Unplug } from "lucide-react";
-import { AccountsTabs } from "@/components/accounts-tabs";
+import { ArrowLeft, Link2, RefreshCw, Send, Unplug } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
@@ -161,8 +160,13 @@ function QuickBooksPage() {
     );
 
   return (
-    <div className="space-y-5">
-      <AccountsTabs active="quickbooks" />
+    <div className="space-y-4">
+      <Link
+        to="/accounts"
+        className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+      >
+        <ArrowLeft className="h-3 w-3" /> Back to Accounts
+      </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">QuickBooks</h1>

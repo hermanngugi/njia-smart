@@ -15,8 +15,8 @@ import {
   Paperclip,
   Receipt,
   Download,
+  RefreshCw,
 } from "lucide-react";
-import { AccountsTabs } from "@/components/accounts-tabs";
 import { formatDate, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { ClientSelect } from "@/components/client-select";
@@ -374,11 +374,10 @@ function AccountsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      {!restricted && <AccountsTabs active="invoices" />}
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Invoices & payments</h1>
+          <h1 className="text-2xl font-bold">Accounts & Billing</h1>
           <p className="text-sm text-muted-foreground">
             {restricted ? `${rows.length} of your invoices` : `${rows.length} invoices`}
           </p>
@@ -614,7 +613,7 @@ function AccountsPage() {
       {/* Recent payments (includes standalone) */}
       <div className="rounded-lg border bg-card overflow-x-auto">
         <div className="p-3 border-b flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Recent payments</h2>
+          <h2 className="text-sm font-semibold">Recent Payments</h2>
           <span className="text-xs text-muted-foreground">{payments.length} shown</span>
         </div>
         <table className="w-full text-sm">
