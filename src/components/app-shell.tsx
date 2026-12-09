@@ -46,7 +46,14 @@ import { OfflineIndicator } from "./offline-indicator";
 import { ThemeToggle } from "./theme-toggle";
 import { pendingChangeCount } from "@/lib/offline";
 
-type NavLink = { to: string; label: string; icon: LucideIcon; adminOnly?: boolean };
+type NavLink = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  adminOnly?: boolean;
+  /** Visible only to people holding one of these roles. */
+  onlyRoles?: string[];
+};
 
 // Sidebar order is defined here, top to bottom. Who sees each entry is NOT
 // decided here — it comes from ROLE_ACCESS in @/lib/permissions (via
@@ -81,6 +88,12 @@ const NAV: { section: string; foldable?: boolean; links: NavLink[] }[] = [
     section: "Office",
     links: [
       { to: "/accounts", label: "Accounts", icon: Wallet },
+      {
+        to: "/expenses",
+        label: "Petty cash & expenses",
+        icon: Receipt,
+        onlyRoles: ["director", "admin", "accountant", "accounts_assistant"],
+      },
       { to: "/hr", label: "HR & Employees", icon: Contact },
       { to: "/performance", label: "Performance", icon: Gauge, adminOnly: true },
     ],
@@ -146,7 +159,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Only show a nav entry when the user actually has rights to that module —
   // no rights means no visibility, not just a blocked click-through.
-  const canSee = ({ to, adminOnly }: NavLink) => {
+  const canSee = ({ to, adminOnly, onlyRoles }: NavLink) => {
+    if (onlyRoles) return roles.some((r) => onlyRoles.includes(r));
     if (adminOnly) return isAdmin;
     const moduleKey = NAV_MODULE_BY_PATH[to];
     return moduleKey ? canView(moduleKey) : true;
