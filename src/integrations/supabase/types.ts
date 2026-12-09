@@ -3546,6 +3546,7 @@ export type Database = {
         }[];
       };
       next_invoice_number: { Args: never; Returns: string };
+      allocate_invoice_number: { Args: never; Returns: string };
       next_tax_due_date: {
         Args: { _cur_due: string; _type: string };
         Returns: string;

@@ -222,7 +222,7 @@ function InvoiceDetail() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link
           to="/accounts"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -260,6 +260,28 @@ function InvoiceDetail() {
             <Printer className="h-4 w-4" /> Print / PDF
           </button>
         </div>
+      </div>
+
+      {/* At a glance */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 print:hidden">
+        <div className="flex flex-wrap gap-x-8 gap-y-2">
+          {[
+            ["Total", money(inv.total), ""],
+            ["Paid", money(inv.amount_paid), "text-emerald-700"],
+            ["Balance due", money(balance), balance > 0 ? "text-amber-700" : "text-emerald-700"],
+          ].map(([label, value, tone]) => (
+            <div key={label}>
+              <div className="text-xs text-muted-foreground">{label}</div>
+              <div className={`text-lg font-bold ${tone}`}>{value}</div>
+            </div>
+          ))}
+        </div>
+        <a
+          href="#payments"
+          className="inline-flex items-center gap-2 px-3 h-9 rounded-md bg-primary text-primary-foreground text-sm font-medium"
+        >
+          <Save className="h-4 w-4" /> Record payment
+        </a>
       </div>
 
       {/* Printable invoice */}
@@ -453,8 +475,11 @@ function InvoiceDetail() {
         {!restricted && (
           <form
             onSubmit={addItem}
-            className="grid grid-cols-2 sm:grid-cols-12 gap-2 mb-4 print:hidden"
+            className="grid grid-cols-2 sm:grid-cols-12 gap-2 mb-4 rounded-md border bg-muted/30 p-3 print:hidden"
           >
+            <div className="col-span-2 sm:col-span-12 text-xs font-semibold uppercase text-muted-foreground">
+              Add a line (date, quantity, rate, tax)
+            </div>
             <input
               list="invoice-item-names"
               placeholder="Item (e.g. Tax Advisory: Tax Advisory and Consultancy)"
@@ -506,7 +531,7 @@ function InvoiceDetail() {
               type="submit"
               className="col-span-1 sm:col-span-3 h-9 rounded-md bg-primary text-primary-foreground text-sm inline-flex items-center justify-center gap-1"
             >
-              <Plus className="h-4 w-4" /> Add
+              <Plus className="h-4 w-4" /> Add line
             </button>
           </form>
         )}
@@ -551,99 +576,8 @@ function InvoiceDetail() {
         )}
       </div>
 
-      {/* Controls: status, dates, notes (Director/Admin only) */}
-      {!restricted && (
-        <div className="rounded-lg border bg-card p-4 print:hidden">
-          <h3 className="text-sm font-semibold mb-3">Invoice Settings</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-            <div>
-              <label className="text-xs font-medium">Status</label>
-              <select
-                value={inv.status}
-                onChange={(e) => updInv({ status: e.target.value })}
-                className="w-full h-9 px-2 border rounded-md bg-background"
-              >
-                {STATUS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium">Due Date</label>
-              <input
-                type="date"
-                defaultValue={inv.due_date}
-                onBlur={(e) =>
-                  e.target.value !== inv.due_date && updInv({ due_date: e.target.value })
-                }
-                className="w-full h-9 px-2 border rounded-md bg-background"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium">VAT %</label>
-              <input
-                type="number"
-                step="0.01"
-                defaultValue={inv.vat_rate}
-                onBlur={(e) =>
-                  Number(e.target.value) !== Number(inv.vat_rate) &&
-                  updInv({ vat_rate: Number(e.target.value) })
-                }
-                className="w-full h-9 px-2 border rounded-md bg-background"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Service Line</label>
-              <input
-                defaultValue={inv.service_line ?? ""}
-                onBlur={(e) =>
-                  e.target.value !== inv.service_line && updInv({ service_line: e.target.value })
-                }
-                className="w-full h-9 px-2 border rounded-md bg-background"
-              />
-            </div>
-          </div>
-          <div className="grid md:grid-cols-2 gap-3 mt-3 text-sm">
-            <div>
-              <label className="text-xs font-medium">Location</label>
-              <input
-                defaultValue={inv.location ?? ""}
-                onBlur={(e) =>
-                  e.target.value !== (inv.location ?? "") &&
-                  updInv({ location: e.target.value || null })
-                }
-                className="w-full h-9 px-2 border rounded-md bg-background"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Memo</label>
-              <input
-                defaultValue={inv.memo ?? ""}
-                onBlur={(e) =>
-                  e.target.value !== (inv.memo ?? "") && updInv({ memo: e.target.value || null })
-                }
-                className="w-full h-9 px-2 border rounded-md bg-background"
-              />
-            </div>
-          </div>
-          <div className="mt-3">
-            <label className="text-xs font-medium">Notes</label>
-            <textarea
-              defaultValue={inv.notes ?? ""}
-              onBlur={(e) =>
-                e.target.value !== (inv.notes ?? "") && updInv({ notes: e.target.value })
-              }
-              rows={2}
-              className="w-full px-2 py-1 border rounded-md bg-background text-sm"
-            />
-          </div>
-        </div>
-      )}
-
       {/* Payments */}
-      <div className="rounded-lg border bg-card p-4 print:hidden">
+      <div id="payments" className="scroll-mt-20 rounded-lg border bg-card p-4 print:hidden">
         <h3 className="text-sm font-semibold mb-3">Payments</h3>
         <form onSubmit={addPayment} className="grid grid-cols-2 sm:grid-cols-12 gap-2 mb-4">
           <input
@@ -675,20 +609,21 @@ function InvoiceDetail() {
             placeholder="Reference (e.g. MPESA code)"
             value={newPay.reference}
             onChange={(e) => setNewPay({ ...newPay, reference: e.target.value })}
-            className="col-span-1 sm:col-span-3 h-9 px-2 border rounded-md bg-background text-sm"
+            className="col-span-1 sm:col-span-4 h-9 px-2 border rounded-md bg-background text-sm"
           />
           <input
             placeholder="Notes"
             value={newPay.notes}
             onChange={(e) => setNewPay({ ...newPay, notes: e.target.value })}
-            className="col-span-1 sm:col-span-2 h-9 px-2 border rounded-md bg-background text-sm"
+            className="col-span-1 sm:col-span-12 h-9 px-2 border rounded-md bg-background text-sm"
           />
           <button
             type="submit"
             disabled={uploading}
-            className="col-span-1 sm:col-span-1 h-9 rounded-md bg-primary text-primary-foreground text-sm inline-flex items-center justify-center disabled:opacity-50"
+            className="col-span-1 sm:col-span-2 h-9 rounded-md bg-primary text-primary-foreground text-sm inline-flex items-center justify-center disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
+            <span className="ml-1">Save</span>
           </button>
           <div className="col-span-2 sm:col-span-12 flex items-center gap-2">
             <label className="inline-flex items-center gap-2 text-xs cursor-pointer px-2 h-8 border rounded-md hover:bg-muted">
@@ -712,144 +647,238 @@ function InvoiceDetail() {
             )}
           </div>
         </form>
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="text-left p-2">Date</th>
-              <th className="text-left p-2">Method</th>
-              <th className="text-left p-2">Reference</th>
-              <th className="text-left p-2">Notes</th>
-              <th className="text-left p-2">Receipt</th>
-              <th className="text-right p-2">Amount</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {payments.length === 0 && (
-              <tr>
-                <td colSpan={7} className="p-4 text-center text-muted-foreground">
-                  No payments recorded.
-                </td>
-              </tr>
-            )}
-            {payments.map((p) => (
-              <tr key={p.id} className="border-t">
-                <td className="p-2">{formatDate(p.payment_date)}</td>
-                <td className="p-2 capitalize">{p.method}</td>
-                <td className="p-2 font-mono text-xs">{p.reference ?? "—"}</td>
-                <td className="p-2 text-xs">{p.notes ?? "—"}</td>
-                <td className="p-2">
-                  {p.receipt_path ? (
-                    <button
-                      onClick={() => openReceipt(p.receipt_path)}
-                      className="inline-flex items-center gap-1 text-primary text-xs hover:underline"
-                    >
-                      <FileText className="h-3.5 w-3.5" /> View
-                    </button>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </td>
-                <td className="p-2 text-right font-medium text-emerald-700">{money(p.amount)}</td>
-                <td className="p-2 text-right whitespace-nowrap">
-                  {canEmail && inv.client_id && (
-                    <Link
-                      to="/clients/$id"
-                      params={{ id: inv.client_id }}
-                      search={{ tab: "Messages", compose: "receipt", ref: p.id }}
-                      className="mr-2 inline-flex items-center gap-1 rounded-md border px-2 h-7 text-xs hover:bg-muted"
-                    >
-                      <Mail className="h-3.5 w-3.5" /> Email receipt
-                    </Link>
-                  )}
-                  {!restricted && (
-                    <button
-                      onClick={() => delPayment(p.id)}
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Client statement */}
-      {!restricted && statement && (
-        <div className="rounded-lg border bg-card p-4 print:hidden">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold">
-              Client Statement — {inv.clients?.company_name}
-            </h3>
-            <div className="text-xs text-muted-foreground">All invoices for this client</div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3 text-sm">
-            <div className="rounded-md border p-3">
-              <div className="text-xs text-muted-foreground">Total Billed</div>
-              <div className="font-bold">{money(statement.billed)}</div>
-            </div>
-            <div className="rounded-md border p-3">
-              <div className="text-xs text-muted-foreground">Total Paid</div>
-              <div className="font-bold text-emerald-700">{money(statement.paid)}</div>
-            </div>
-            <div className="rounded-md border p-3">
-              <div className="text-xs text-muted-foreground">Outstanding Balance</div>
-              <div
-                className={`font-bold ${statement.balance > 0 ? "text-amber-700" : "text-emerald-700"}`}
-              >
-                {money(statement.balance)}
-              </div>
-            </div>
-          </div>
+        <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
               <tr>
-                <th className="text-left p-2">Invoice #</th>
-                <th className="text-left p-2">Issued</th>
-                <th className="text-left p-2">Due</th>
-                <th className="text-right p-2">Total</th>
-                <th className="text-right p-2">Paid</th>
-                <th className="text-right p-2">Balance</th>
-                <th className="text-left p-2">Status</th>
+                <th className="text-left p-2">Date</th>
+                <th className="text-left p-2">Method</th>
+                <th className="text-left p-2">Reference</th>
+                <th className="text-left p-2">Notes</th>
+                <th className="text-left p-2">Receipt</th>
+                <th className="text-right p-2">Amount</th>
+                <th />
               </tr>
             </thead>
             <tbody>
-              {clientAll.map((r) => {
-                const bal = Number(r.total) - Number(r.amount_paid);
-                return (
-                  <tr key={r.id} className="border-t">
-                    <td className="p-2">
+              {payments.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="p-4 text-center text-muted-foreground">
+                    No payments recorded.
+                  </td>
+                </tr>
+              )}
+              {payments.map((p) => (
+                <tr key={p.id} className="border-t">
+                  <td className="p-2">{formatDate(p.payment_date)}</td>
+                  <td className="p-2 capitalize">{p.method}</td>
+                  <td className="p-2 font-mono text-xs">{p.reference ?? "—"}</td>
+                  <td className="p-2 text-xs">{p.notes ?? "—"}</td>
+                  <td className="p-2">
+                    {p.receipt_path ? (
+                      <button
+                        onClick={() => openReceipt(p.receipt_path)}
+                        className="inline-flex items-center gap-1 text-primary text-xs hover:underline"
+                      >
+                        <FileText className="h-3.5 w-3.5" /> View
+                      </button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
+                  </td>
+                  <td className="p-2 text-right font-medium text-emerald-700">{money(p.amount)}</td>
+                  <td className="p-2 text-right whitespace-nowrap">
+                    {canEmail && inv.client_id && (
                       <Link
-                        to="/accounts/$id"
-                        params={{ id: r.id }}
-                        className="text-primary font-medium"
+                        to="/clients/$id"
+                        params={{ id: inv.client_id }}
+                        search={{ tab: "Messages", compose: "receipt", ref: p.id }}
+                        className="mr-2 inline-flex items-center gap-1 rounded-md border px-2 h-7 text-xs hover:bg-muted"
                       >
-                        {r.invoice_number}
+                        <Mail className="h-3.5 w-3.5" /> Email receipt
                       </Link>
-                    </td>
-                    <td className="p-2">{formatDate(r.issue_date)}</td>
-                    <td className="p-2">{formatDate(r.due_date)}</td>
-                    <td className="p-2 text-right">{money(r.total)}</td>
-                    <td className="p-2 text-right text-emerald-700">{money(r.amount_paid)}</td>
-                    <td className={`p-2 text-right ${bal > 0 ? "text-amber-700" : ""}`}>
-                      {money(bal)}
-                    </td>
-                    <td className="p-2">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-xs ${STATUS_COLORS[r.status] ?? "bg-muted"}`}
+                    )}
+                    {!restricted && (
+                      <button
+                        onClick={() => delPayment(p.id)}
+                        className="text-muted-foreground hover:text-destructive"
                       >
-                        {r.status}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Controls: status, dates, notes (Director/Admin only) */}
+      {!restricted && (
+        <details className="rounded-lg border bg-card p-4 print:hidden">
+          <summary className="cursor-pointer text-sm font-semibold">Invoice settings</summary>
+          <div className="mt-3">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              <div>
+                <label className="text-xs font-medium">Status</label>
+                <select
+                  value={inv.status}
+                  onChange={(e) => updInv({ status: e.target.value })}
+                  className="w-full h-9 px-2 border rounded-md bg-background"
+                >
+                  {STATUS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-medium">Due Date</label>
+                <input
+                  type="date"
+                  defaultValue={inv.due_date}
+                  onBlur={(e) =>
+                    e.target.value !== inv.due_date && updInv({ due_date: e.target.value })
+                  }
+                  className="w-full h-9 px-2 border rounded-md bg-background"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium">VAT %</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  defaultValue={inv.vat_rate}
+                  onBlur={(e) =>
+                    Number(e.target.value) !== Number(inv.vat_rate) &&
+                    updInv({ vat_rate: Number(e.target.value) })
+                  }
+                  className="w-full h-9 px-2 border rounded-md bg-background"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium">Service Line</label>
+                <input
+                  defaultValue={inv.service_line ?? ""}
+                  onBlur={(e) =>
+                    e.target.value !== inv.service_line && updInv({ service_line: e.target.value })
+                  }
+                  className="w-full h-9 px-2 border rounded-md bg-background"
+                />
+              </div>
+            </div>
+            <div className="grid md:grid-cols-2 gap-3 mt-3 text-sm">
+              <div>
+                <label className="text-xs font-medium">Location</label>
+                <input
+                  defaultValue={inv.location ?? ""}
+                  onBlur={(e) =>
+                    e.target.value !== (inv.location ?? "") &&
+                    updInv({ location: e.target.value || null })
+                  }
+                  className="w-full h-9 px-2 border rounded-md bg-background"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium">Memo</label>
+                <input
+                  defaultValue={inv.memo ?? ""}
+                  onBlur={(e) =>
+                    e.target.value !== (inv.memo ?? "") && updInv({ memo: e.target.value || null })
+                  }
+                  className="w-full h-9 px-2 border rounded-md bg-background"
+                />
+              </div>
+            </div>
+            <div className="mt-3">
+              <label className="text-xs font-medium">Notes</label>
+              <textarea
+                defaultValue={inv.notes ?? ""}
+                onBlur={(e) =>
+                  e.target.value !== (inv.notes ?? "") && updInv({ notes: e.target.value })
+                }
+                rows={2}
+                className="w-full px-2 py-1 border rounded-md bg-background text-sm"
+              />
+            </div>
+          </div>
+        </details>
+      )}
+
+      {/* Client statement */}
+      {!restricted && statement && (
+        <details className="rounded-lg border bg-card p-4 print:hidden">
+          <summary className="cursor-pointer text-sm font-semibold">
+            Client statement: {inv.clients?.company_name} ({clientAll.length} invoices)
+          </summary>
+          <div className="mt-3 overflow-x-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3 text-sm">
+              <div className="rounded-md border p-3">
+                <div className="text-xs text-muted-foreground">Total Billed</div>
+                <div className="font-bold">{money(statement.billed)}</div>
+              </div>
+              <div className="rounded-md border p-3">
+                <div className="text-xs text-muted-foreground">Total Paid</div>
+                <div className="font-bold text-emerald-700">{money(statement.paid)}</div>
+              </div>
+              <div className="rounded-md border p-3">
+                <div className="text-xs text-muted-foreground">Outstanding Balance</div>
+                <div
+                  className={`font-bold ${statement.balance > 0 ? "text-amber-700" : "text-emerald-700"}`}
+                >
+                  {money(statement.balance)}
+                </div>
+              </div>
+            </div>
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="text-left p-2">Invoice #</th>
+                  <th className="text-left p-2">Issued</th>
+                  <th className="text-left p-2">Due</th>
+                  <th className="text-right p-2">Total</th>
+                  <th className="text-right p-2">Paid</th>
+                  <th className="text-right p-2">Balance</th>
+                  <th className="text-left p-2">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clientAll.map((r) => {
+                  const bal = Number(r.total) - Number(r.amount_paid);
+                  return (
+                    <tr key={r.id} className="border-t">
+                      <td className="p-2">
+                        <Link
+                          to="/accounts/$id"
+                          params={{ id: r.id }}
+                          className="text-primary font-medium"
+                        >
+                          {r.invoice_number}
+                        </Link>
+                      </td>
+                      <td className="p-2">{formatDate(r.issue_date)}</td>
+                      <td className="p-2">{formatDate(r.due_date)}</td>
+                      <td className="p-2 text-right">{money(r.total)}</td>
+                      <td className="p-2 text-right text-emerald-700">{money(r.amount_paid)}</td>
+                      <td className={`p-2 text-right ${bal > 0 ? "text-amber-700" : ""}`}>
+                        {money(bal)}
+                      </td>
+                      <td className="p-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-xs ${STATUS_COLORS[r.status] ?? "bg-muted"}`}
+                        >
+                          {r.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </details>
       )}
     </div>
   );
