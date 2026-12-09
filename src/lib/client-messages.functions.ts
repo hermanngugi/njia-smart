@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getRequest } from "@tanstack/react-start/server";
+import { buildInvoicePdf } from "@/lib/invoice-pdf.server";
 import type { AppRole } from "@/lib/auth";
 import {
   KIND_LABELS,
@@ -353,7 +354,39 @@ export const sendClientMessage = createServerFn({ method: "POST" })
 
     let providerId: string | null = null;
     let failure: string | null = null;
+    // Invoice emails always carry the invoice itself as a PDF.
+    if (draft.related_type === "invoice" && draft.related_id) {
+      try {
+        const [{ data: inv }, { data: items }] = await Promise.all([
+          db
+            .from("invoices")
+            .select("*, clients(company_name,kra_pin,email,phone)")
+            .eq("id", draft.related_id)
+            .maybeSingle(),
+          db
+            .from("invoice_items")
+            .select("description,quantity,unit_price,amount")
+            .eq("invoice_id", draft.related_id)
+            .order("sort_order"),
+        ]);
+        if (!inv) throw new Error("invoice not found");
+        const bytes = await buildInvoicePdf({
+          ...inv,
+          client: inv.clients ?? {},
+          items: items ?? [],
+        });
+        payload.attachments = [
+          {
+            filename: `Invoice ${String(inv.invoice_number).replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`,
+            content: Buffer.from(bytes).toString("base64"),
+          },
+        ];
+      } catch (e) {
+        failure = `Could not attach the invoice PDF (${e instanceof Error ? e.message : "error"})`;
+      }
+    }
     try {
+      if (failure) throw new Error(failure);
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
