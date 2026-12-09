@@ -3,7 +3,17 @@ import { openStoredFile } from "@/lib/client-files";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, Trash2, Printer, Save, Paperclip, FileText, Mail } from "lucide-react";
+import {
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Printer,
+  Save,
+  Paperclip,
+  FileText,
+  Mail,
+  Send,
+} from "lucide-react";
 import { formatDate, formatDateTime, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { allowedKinds } from "@/lib/client-email-rules";
@@ -220,6 +230,19 @@ function InvoiceDetail() {
           <ArrowLeft className="h-4 w-4" /> Back to invoices
         </Link>
         <div className="flex gap-2">
+          {!restricted && inv.status === "draft" && (
+            <button
+              onClick={async () => {
+                if (Number(inv.total || 0) <= 0)
+                  return toast.error("Add at least one item before sending.");
+                await updInv({ status: "sent" });
+                toast.success("Invoice sent. It is now going to QuickBooks.");
+              }}
+              className="inline-flex items-center gap-2 px-3 h-9 rounded-md bg-primary text-primary-foreground text-sm font-medium"
+            >
+              <Send className="h-4 w-4" /> Send invoice
+            </button>
+          )}
           {canEmail && inv.client_id && (
             <Link
               to="/clients/$id"
