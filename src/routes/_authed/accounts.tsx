@@ -37,7 +37,7 @@ function AccountsRoute() {
   return <AccountsPage />;
 }
 
-const STATUS = ["draft", "sent", "partial", "paid", "overdue"];
+const STATUS = ["draft", "sent", "partial", "paid", "overdue", "credited"];
 const SERVICE_LINES = [
   "Audit",
   "Tax",
@@ -296,10 +296,10 @@ function AccountsPage() {
         (r) =>
           (statusFilter === "all" || r.status === statusFilter) &&
           (amountFilter === "all" ||
-            (amountFilter === "outstanding" && Number(r.total || 0) > Number(r.amount_paid || 0)) ||
+            (amountFilter === "outstanding" && Number(r.total || 0) - Number(r.credited || 0) > Number(r.amount_paid || 0)) ||
             (amountFilter === "overdue" &&
               r.status === "overdue" &&
-              Number(r.total || 0) > Number(r.amount_paid || 0)) ||
+              Number(r.total || 0) - Number(r.credited || 0) > Number(r.amount_paid || 0)) ||
             (amountFilter === "collected" && Number(r.amount_paid || 0) > 0)) &&
           (!q ||
             r.invoice_number?.toLowerCase().includes(q.toLowerCase()) ||
@@ -315,7 +315,7 @@ function AccountsPage() {
     const outstanding = billed - collected;
     const overdue = portfolioRows
       .filter((r) => r.status === "overdue")
-      .reduce((s, r) => s + (Number(r.total) - Number(r.amount_paid)), 0);
+      .reduce((s, r) => s + (Number(r.total) - Number(r.amount_paid) - Number(r.credited || 0)), 0);
     return { billed, collected, outstanding, overdue };
   }, [portfolioRows]);
 
@@ -344,7 +344,7 @@ function AccountsPage() {
         r.due_date ?? "",
         termsOf(r.issue_date, r.due_date),
         itemsOf(r),
-        (Number(r.total || 0) - Number(r.amount_paid || 0)).toFixed(2),
+        (Number(r.total || 0) - Number(r.amount_paid || 0) - Number(r.credited || 0)).toFixed(2),
         handlerNames(r.id).join("; "),
         r.service_line ?? "",
         Number(r.total || 0).toFixed(2),
@@ -383,6 +383,14 @@ function AccountsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!restricted && (
+            <Link
+              to="/accounts/bills"
+              className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm font-medium"
+            >
+              <FileText className="h-4 w-4" /> Supplier bills
+            </Link>
+          )}
           {!restricted && (
             <Link
               to="/accounts/quickbooks"
@@ -534,7 +542,7 @@ function AccountsPage() {
                 </tr>
               )}
               {filtered.map((r) => {
-                const bal = Number(r.total || 0) - Number(r.amount_paid || 0);
+                const bal = Number(r.total || 0) - Number(r.amount_paid || 0) - Number(r.credited || 0);
                 const item = itemsOf(r);
                 const names = handlerNames(r.id);
                 return (
@@ -839,7 +847,7 @@ function AccountsPage() {
                   .filter((r) => r.client_id === pay.client_id)
                   .map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.invoice_number} · Bal {money(Number(r.total) - Number(r.amount_paid))}
+                      {r.invoice_number} · Bal {money(Number(r.total) - Number(r.amount_paid) - Number(r.credited || 0))}
                     </option>
                   ))}
               </select>

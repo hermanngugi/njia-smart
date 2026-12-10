@@ -263,13 +263,14 @@ function Dashboard() {
     for (let from = 0; ; from += 1000) {
       const { data } = await supabase
         .from("invoices")
-        .select("total, amount_paid, status")
+        .select("total, amount_paid, credited, status")
         .order("id")
         .range(from, from + 999);
       invoices.push(...((data as any[]) ?? []));
       if (!data || data.length < 1000) break;
     }
-    const owed = (r: any) => Number(r.total || 0) - Number(r.amount_paid || 0);
+    const owed = (r: any) =>
+      Number(r.total || 0) - Number(r.amount_paid || 0) - Number(r.credited || 0);
     const count = async (q: any): Promise<number> => (await q).count ?? 0;
     const projects = (m: string) =>
       count(
