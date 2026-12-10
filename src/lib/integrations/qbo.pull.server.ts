@@ -13,6 +13,9 @@ type Conn = { id: string; external_account_id: string };
 const MAX_CHANGES_PER_RUN = 200;
 const NJIA_INVOICE_NOTE = /Njia Smart invoice [0-9a-f-]{36}/i;
 const NJIA_PAYMENT_NOTE = /Njia Smart payment [0-9a-f-]{36}/i;
+const NJIA_BILL_NOTE = /Njia Smart bill BILL-\d{4}-\d+ [0-9a-f-]{36}/i;
+const NJIA_BILLPAY_NOTE = /Njia Smart bill payment [0-9a-f-]{36}/i;
+const NJIA_CREDIT_NOTE = /Njia Smart credit note/i;
 
 const norm = (v?: string | null) => (v ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const money = (n: unknown) => Math.round(Number(n || 0) * 100) / 100;
@@ -43,6 +46,9 @@ function methodOf(name?: string | null) {
 export type PullResult = {
   invoices_added: number;
   payments_added: number;
+  bills_added: number;
+  bill_payments_added: number;
+  credits_added: number;
   skipped: { what: string; why: string }[];
 };
 
@@ -50,9 +56,18 @@ export async function importFromQuickBooks(
   conn: Conn,
   qboInvoices: Json[],
   qboPayments: Json[],
+  qboBills: Json[] = [],
+  qboBillPayments: Json[] = [],
 ): Promise<PullResult> {
   const realm = conn.external_account_id;
-  const result: PullResult = { invoices_added: 0, payments_added: 0, skipped: [] };
+  const result: PullResult = {
+    invoices_added: 0,
+    payments_added: 0,
+    bills_added: 0,
+    bill_payments_added: 0,
+    credits_added: 0,
+    skipped: [],
+  };
   const skip = (what: string, why: string) => result.skipped.push({ what, why });
   let changes = 0;
 
@@ -64,10 +79,18 @@ export async function importFromQuickBooks(
     .not("qbo_id", "is", null);
   if (linked.error) throw new Error("Could not read the QuickBooks links.");
   const localInvoiceByQbo = new Map<string, string>();
+  // QuickBooks ids are only unique within one kind of record, so keep each kind apart.
   const knownPayments = new Set<string>();
+  const knownCredits = new Set<string>();
+  const knownBillPayments = new Set<string>();
+  const localBillByQbo = new Map<string, string>();
   for (const r of linked.data ?? []) {
-    if (r.local_type === "invoice") localInvoiceByQbo.set(String(r.qbo_id), r.local_id);
-    else knownPayments.add(String(r.qbo_id));
+    const id = String(r.qbo_id);
+    if (r.local_type === "invoice") localInvoiceByQbo.set(id, r.local_id);
+    else if (r.local_type === "payment") knownPayments.add(id);
+    else if (r.local_type === "credit_note") knownCredits.add(id);
+    else if (r.local_type === "bill") localBillByQbo.set(id, r.local_id);
+    else if (r.local_type === "bill_payment") knownBillPayments.add(id);
   }
   const localByNumber = new Map<string, string>();
   for (const i of await fetchAll("invoices", "id,invoice_number"))
@@ -189,6 +212,11 @@ export async function importFromQuickBooks(
   for (const p of qboPayments) {
     const payId = String(p.Id);
     if (knownPayments.has(payId) || NJIA_PAYMENT_NOTE.test(String(p.PrivateNote ?? ""))) continue;
+    // A payment that applies a credit memo to an invoice is a credit note, handled below.
+    const usesCredit = ((p.Line ?? []) as Json[]).some((l) =>
+      ((l.LinkedTxn ?? []) as Json[]).some((t) => t.TxnType === "CreditMemo"),
+    );
+    if (usesCredit) continue;
     const applied = ((p.Line ?? []) as Json[]).flatMap((l) =>
       ((l.LinkedTxn ?? []) as Json[])
         .filter((t) => t.TxnType === "Invoice")
@@ -220,6 +248,116 @@ export async function importFromQuickBooks(
     });
     if (error) skip(label, String(error.message ?? "could not be saved").slice(0, 160));
     else if (data) result.payments_added++;
+  }
+
+  // ---- Credit memos applied to invoices in QuickBooks --------------------------------
+  for (const p of qboPayments) {
+    const lines = (p.Line ?? []) as Json[];
+    const memoLinks = lines.flatMap((l) =>
+      ((l.LinkedTxn ?? []) as Json[]).filter((t) => t.TxnType === "CreditMemo").map((t) => String(t.TxnId)),
+    );
+    if (memoLinks.length === 0 || NJIA_CREDIT_NOTE.test(String(p.PrivateNote ?? ""))) continue;
+    const invLines = lines.flatMap((l) =>
+      ((l.LinkedTxn ?? []) as Json[])
+        .filter((t) => t.TxnType === "Invoice")
+        .map((t) => ({ invoice: String(t.TxnId), amount: money(l.Amount) })),
+    );
+    if (invLines.length !== 1 || memoLinks.length !== 1) {
+      if (invLines.length > 0)
+        skip(`QuickBooks credit applied on payment ${p.Id}`, "it covers several invoices or credits; record it by hand");
+      continue;
+    }
+    const memoId = memoLinks[0];
+    if (knownCredits.has(memoId)) continue;
+    const invoiceId = localInvoiceByQbo.get(invLines[0].invoice);
+    const label = `QuickBooks credit memo ${memoId}`;
+    if (!invoiceId) {
+      skip(label, "its invoice is not in Njia Smart");
+      continue;
+    }
+    if (changes >= MAX_CHANGES_PER_RUN) break;
+    const memo = await request(conn, `creditmemo/${encodeURIComponent(memoId)}?minorversion=75`)
+      .then((r) => r.CreditMemo as Json)
+      .catch(() => null);
+    if (memo && NJIA_CREDIT_NOTE.test(String(memo.PrivateNote ?? ""))) continue; // pushed from Njia Smart
+    changes++;
+    const { data, error } = await db.rpc("qbo_import_credit_note", {
+      _realm: realm,
+      _qbo_memo_id: memoId,
+      _invoice_id: invoiceId,
+      _number: memo?.DocNumber ?? null,
+      _date: memo?.TxnDate ?? p.TxnDate ?? null,
+      _amount: invLines[0].amount,
+      _reason: memo?.CustomerMemo?.value ?? memo?.PrivateNote ?? null,
+    });
+    if (error) skip(label, String(error.message ?? "could not be saved").slice(0, 160));
+    else if (data) {
+      result.credits_added++;
+      knownCredits.add(memoId);
+    }
+  }
+
+  // ---- Supplier bills entered in QuickBooks -------------------------------------------
+  for (const b of qboBills) {
+    const billId = String(b.Id);
+    if (localBillByQbo.has(billId) || NJIA_BILL_NOTE.test(String(b.PrivateNote ?? ""))) continue;
+    if (money(b.TotalAmt) <= 0) continue;
+    if (changes >= MAX_CHANGES_PER_RUN) break;
+    const label = `QuickBooks bill ${b.DocNumber || billId} (${b.VendorRef?.name ?? "vendor"})`;
+    const line = ((b.Line ?? []) as Json[]).find((l) => l.DetailType === "AccountBasedExpenseLineDetail");
+    changes++;
+    const { data, error } = await db.rpc("qbo_import_bill", {
+      _realm: realm,
+      _qbo_id: billId,
+      _supplier: b.VendorRef?.name ?? "",
+      _ref: b.DocNumber ?? null,
+      _bill_date: b.TxnDate ?? null,
+      _due: b.DueDate ?? null,
+      _amount: money(b.TotalAmt),
+      _category: line?.AccountBasedExpenseLineDetail?.AccountRef?.name ?? null,
+      _description: line?.Description ?? b.PrivateNote ?? null,
+    });
+    if (error) skip(label, String(error.message ?? "could not be saved").slice(0, 160));
+    else if (data) {
+      result.bills_added++;
+      localBillByQbo.set(billId, data);
+    }
+  }
+
+  // ---- Bill payments made in QuickBooks -----------------------------------------------
+  for (const p of qboBillPayments) {
+    const payId = String(p.Id);
+    if (knownBillPayments.has(payId) || NJIA_BILLPAY_NOTE.test(String(p.PrivateNote ?? ""))) continue;
+    const applied = ((p.Line ?? []) as Json[]).flatMap((l) =>
+      ((l.LinkedTxn ?? []) as Json[])
+        .filter((t) => t.TxnType === "Bill")
+        .map((t) => ({ bill: String(t.TxnId), amount: money(l.Amount) })),
+    );
+    if (applied.length === 0) continue;
+    const label = `QuickBooks bill payment ${p.DocNumber || payId} (${p.VendorRef?.name ?? "vendor"})`;
+    if (new Set(applied.map((a) => a.bill)).size > 1) {
+      skip(label, "it covers several bills; record it in Njia Smart by hand");
+      continue;
+    }
+    const billLocal = localBillByQbo.get(applied[0].bill);
+    if (!billLocal) {
+      skip(label, "its bill is not in Njia Smart");
+      continue;
+    }
+    if (changes >= MAX_CHANGES_PER_RUN) break;
+    changes++;
+    const bank = p.CheckPayment?.BankAccountRef?.name ?? p.CreditCardPayment?.CCAccountRef?.name;
+    const { data, error } = await db.rpc("qbo_import_bill_payment", {
+      _bill_id: billLocal,
+      _qbo_id: payId,
+      _realm: realm,
+      _amount: money(applied.reduce((s, a) => s + a.amount, 0)),
+      _date: p.TxnDate ?? null,
+      _method: methodOf(bank),
+      _reference: p.DocNumber ?? null,
+    });
+    if (error) skip(label, String(error.message ?? "could not be saved").slice(0, 160));
+    else if (data) result.bill_payments_added++;
   }
 
   result.skipped = result.skipped.slice(0, 20);

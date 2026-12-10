@@ -103,7 +103,7 @@ export async function request(
 
 async function queryAll(
   connection: { id: string; external_account_id: string },
-  entity: "Invoice" | "Payment",
+  entity: "Invoice" | "Payment" | "Bill" | "BillPayment",
 ): Promise<Json[]> {
   const out: Json[] = [];
   const pageSize = 500;
@@ -236,9 +236,21 @@ export async function syncCompany(integrationId: string) {
     .eq("id", integrationId);
 
   // Bring in what was entered directly in QuickBooks. A problem here must not fail the refresh.
-  let pulled: PullResult = { invoices_added: 0, payments_added: 0, skipped: [] };
+  let pulled: PullResult = {
+    invoices_added: 0,
+    payments_added: 0,
+    bills_added: 0,
+    bill_payments_added: 0,
+    credits_added: 0,
+    skipped: [],
+  };
   try {
-    pulled = await importFromQuickBooks(connection, invoices, payments);
+    // Bills are optional: a company without them must not stop invoices and payments importing.
+    const [bills, billPayments] = await Promise.all([
+      queryAll(connection, "Bill").catch(() => [] as Json[]),
+      queryAll(connection, "BillPayment").catch(() => [] as Json[]),
+    ]);
+    pulled = await importFromQuickBooks(connection, invoices, payments, bills, billPayments);
   } catch (e) {
     console.error("[QBO] import failed", e instanceof Error ? e.message : e);
     pulled.skipped.push({
