@@ -205,14 +205,22 @@ async function customerId(ctx: Ctx, clientId: string): Promise<string> {
   return cust.Id;
 }
 
+const ENTITY_KEY = {
+  invoice: "Invoice",
+  payment: "Payment",
+  bill: "Bill",
+  billpayment: "BillPayment",
+  creditmemo: "CreditMemo",
+} as const;
+
 async function readSyncToken(
   ctx: Ctx,
-  entity: "invoice" | "payment",
+  entity: keyof typeof ENTITY_KEY,
   id: string,
 ): Promise<string | null> {
   try {
     const body = await api(ctx.conn, "GET", `${entity}/${encodeURIComponent(id)}`);
-    return body.Invoice?.SyncToken ?? body.Payment?.SyncToken ?? null;
+    return body[ENTITY_KEY[entity]]?.SyncToken ?? null;
   } catch (e) {
     if (e instanceof QboApiError && (e.status === 400 || e.status === 404)) return null; // deleted in QuickBooks
     throw e;
@@ -507,7 +515,8 @@ async function pushTopup(ctx: Ctx, row: Json): Promise<string | null> {
 /**
  * Send everything waiting in the queue. Order matters: removed payments first (QuickBooks
  * won't delete an invoice that still has a payment), then invoices, then payments, then
- * removed invoices. Safe to call often and from several places; each row is claimed first.
+ * removed invoices. Bills go before their payments in the same way. Safe to call often and
+ * from several places; each row is claimed first.
  */
 export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: number } = {}) {
   const { connection } = await getCompanyConnection();
@@ -526,6 +535,7 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
     .from("qbo_sync_queue")
     .select("*")
     .in("status", statuses)
+    .in("local_type", ["invoice", "payment", "bill", "bill_payment", "credit_note"])
     .order("dirty_at")
     .limit(opts.limit ?? 100);
   const stale = Date.now() - 5 * 60_000; // a push that crashed mid-way leaves rows "processing"
@@ -535,11 +545,11 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
       : r.status !== "failed" || opts.retryFailed || r.attempts < MAX_AUTO_ATTEMPTS,
   );
   const rank = (r: Json) =>
-    r.local_type === "payment" && r.action === "delete"
+    (r.local_type === "payment" || r.local_type === "bill_payment") && r.action === "delete"
       ? 0
-      : r.local_type === "invoice" && r.action === "upsert"
+      : (r.local_type === "invoice" || r.local_type === "bill") && r.action === "upsert"
         ? 1
-        : r.local_type === "payment"
+        : r.action === "upsert"
           ? 2
           : 3;
   due.sort((a: Json, b: Json) => rank(a) - rank(b));
@@ -584,6 +594,7 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
           .update({
             status: "synced",
             qbo_id: qboId,
+            ...(extra ? { extra_qbo_id: extra } : {}),
             realm_id: ctx.realm,
             last_error: null,
             attempts: 0,

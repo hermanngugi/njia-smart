@@ -38,6 +38,7 @@ import { Route as AuthedTaxRouteImport } from './routes/_authed/tax'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
 import { Route as AuthedWorkRouteImport } from './routes/_authed/work'
 import { Route as AuthedAccountsIdRouteImport } from './routes/_authed/accounts.$id'
+import { Route as AuthedAccountsBillsRouteImport } from './routes/_authed/accounts.bills'
 import { Route as AuthedAccountsQuickbooksRouteImport } from './routes/_authed/accounts.quickbooks'
 import { Route as AuthedAuditIdRouteImport } from './routes/_authed/audit.$id'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
@@ -193,6 +194,11 @@ const AuthedAccountsIdRoute = AuthedAccountsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AuthedAccountsRoute,
 } as any)
+const AuthedAccountsBillsRoute = AuthedAccountsBillsRouteImport.update({
+  id: '/bills',
+  path: '/bills',
+  getParentRoute: () => AuthedAccountsRoute,
+} as any)
 const AuthedAccountsQuickbooksRoute =
   AuthedAccountsQuickbooksRouteImport.update({
     id: '/quickbooks',
@@ -265,6 +271,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AuthedTeamRouteWithChildren
   '/work': typeof AuthedWorkRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
+  '/accounts/bills': typeof AuthedAccountsBillsRoute
   '/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/audit/$id': typeof AuthedAuditIdRoute
   '/clients/$id': typeof AuthedClientsIdRoute
@@ -303,6 +310,7 @@ export interface FileRoutesByTo {
   '/team': typeof AuthedTeamRouteWithChildren
   '/work': typeof AuthedWorkRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
+  '/accounts/bills': typeof AuthedAccountsBillsRoute
   '/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/audit/$id': typeof AuthedAuditIdRoute
   '/clients/$id': typeof AuthedClientsIdRoute
@@ -343,6 +351,7 @@ export interface FileRoutesById {
   '/_authed/team': typeof AuthedTeamRouteWithChildren
   '/_authed/work': typeof AuthedWorkRoute
   '/_authed/accounts/$id': typeof AuthedAccountsIdRoute
+  '/_authed/accounts/bills': typeof AuthedAccountsBillsRoute
   '/_authed/accounts/quickbooks': typeof AuthedAccountsQuickbooksRoute
   '/_authed/audit/$id': typeof AuthedAuditIdRoute
   '/_authed/clients/$id': typeof AuthedClientsIdRoute
@@ -383,6 +392,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/work'
     | '/accounts/$id'
+    | '/accounts/bills'
     | '/accounts/quickbooks'
     | '/audit/$id'
     | '/clients/$id'
@@ -421,6 +431,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/work'
     | '/accounts/$id'
+    | '/accounts/bills'
     | '/accounts/quickbooks'
     | '/audit/$id'
     | '/clients/$id'
@@ -460,6 +471,7 @@ export interface FileRouteTypes {
     | '/_authed/team'
     | '/_authed/work'
     | '/_authed/accounts/$id'
+    | '/_authed/accounts/bills'
     | '/_authed/accounts/quickbooks'
     | '/_authed/audit/$id'
     | '/_authed/clients/$id'
@@ -684,6 +696,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedAccountsIdRouteImport
       parentRoute: typeof AuthedAccountsRoute
     }
+    '/_authed/accounts/bills': {
+      id: '/_authed/accounts/bills'
+      path: '/bills'
+      fullPath: '/accounts/bills'
+      preLoaderRoute: typeof AuthedAccountsBillsRouteImport
+      parentRoute: typeof AuthedAccountsRoute
+    }
     '/_authed/accounts/quickbooks': {
       id: '/_authed/accounts/quickbooks'
       path: '/quickbooks'
@@ -745,11 +764,13 @@ declare module '@tanstack/react-router' {
 
 interface AuthedAccountsRouteChildren {
   AuthedAccountsIdRoute: typeof AuthedAccountsIdRoute
+  AuthedAccountsBillsRoute: typeof AuthedAccountsBillsRoute
   AuthedAccountsQuickbooksRoute: typeof AuthedAccountsQuickbooksRoute
 }
 
 const AuthedAccountsRouteChildren: AuthedAccountsRouteChildren = {
   AuthedAccountsIdRoute: AuthedAccountsIdRoute,
+  AuthedAccountsBillsRoute: AuthedAccountsBillsRoute,
   AuthedAccountsQuickbooksRoute: AuthedAccountsQuickbooksRoute,
 }
 

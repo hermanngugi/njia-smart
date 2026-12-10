@@ -186,8 +186,12 @@ function QuickBooksPage() {
                   const r = await refresh();
                   toast.success(
                     `Loaded ${r.invoices} invoices and ${r.payments} payments` +
-                      (r.pulled.invoices_added || r.pulled.payments_added
-                        ? ` · added ${r.pulled.invoices_added} invoices and ${r.pulled.payments_added} payments from QuickBooks`
+                      (r.pulled.invoices_added ||
+                      r.pulled.payments_added ||
+                      r.pulled.bills_added ||
+                      r.pulled.bill_payments_added ||
+                      r.pulled.credits_added
+                        ? ` · added from QuickBooks: ${r.pulled.invoices_added} invoices, ${r.pulled.payments_added} payments, ${r.pulled.bills_added} bills, ${r.pulled.bill_payments_added} bill payments, ${r.pulled.credits_added} credit notes`
                         : ""),
                   );
                   if (r.pulled.skipped.length)

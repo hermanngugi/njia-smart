@@ -75,3 +75,16 @@ no trailing slash) and `QBO_ENVIRONMENT` = `sandbox` or `production`.
 
 Tokens are kept in Supabase Vault. Tables `qbo_invoices` and `qbo_payments` are server-only
 (RLS on, no browser access). Disconnecting revokes the tokens and deletes the mirrored rows.
+
+## Supplier bills and credit notes
+
+- **Push (Njia Smart → QuickBooks):** `supplier_bills` → Bill, `supplier_bill_payments` → Bill Payment,
+  `credit_notes` → Credit Memo plus a zero-value Payment that applies it to the invoice. Queue types:
+  `bill`, `bill_payment`, `credit_note` (`extra_qbo_id` holds the applying Payment id).
+- **Pull (QuickBooks → Njia Smart):** `importFromQuickBooks` reads Bills, Bill Payments and Payments that
+  apply a Credit Memo to one invoice, through `qbo_import_bill`, `qbo_import_bill_payment` and
+  `qbo_import_credit_note`. They set `app.qbo_import` so the push triggers don't send them back.
+  Records pushed from Njia Smart carry "Njia Smart bill/credit note …" markers and are skipped.
+- QuickBooks ids repeat across record kinds, so links are kept per `local_type`.
+- A credit larger than the invoice's unpaid balance is not imported (listed as skipped).
+- Not synced: edits and deletions of existing bills/credits in either system.

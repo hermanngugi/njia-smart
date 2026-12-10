@@ -24,6 +24,14 @@ export const Route = createFileRoute("/_authed/accounts/$id")({ component: Invoi
 
 const METHODS = ["mpesa", "bank", "cash", "cheque", "card"];
 const STATUS = ["draft", "sent", "partial", "paid", "overdue"];
+const CREDIT_REASONS: Record<string, string> = {
+  wrong_amount: "Wrong amount",
+  wrong_client: "Wrong client",
+  service_cancelled: "Service cancelled",
+  duplicate: "Duplicate invoice",
+  discount: "Discount / concession",
+  other: "Other",
+};
 
 async function openReceipt(path: string) {
   await openStoredFile("payment-receipts", path, 300);
@@ -83,6 +91,29 @@ function InvoiceDetail() {
   });
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [credits, setCredits] = useState<any[]>([]);
+  const [creditOpen, setCreditOpen] = useState(false);
+  const [savingCredit, setSavingCredit] = useState(false);
+  const [credit, setCredit] = useState({ amount: 0, reason_code: "wrong_amount", reason: "" });
+
+  async function issueCredit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!credit.reason.trim()) return toast.error("Say why this credit note is being issued");
+    if (!(credit.amount > 0)) return toast.error("Enter the amount to credit");
+    setSavingCredit(true);
+    const { error } = await supabase.rpc("issue_credit_note" as any, {
+      _invoice_id: id,
+      _amount: credit.amount,
+      _reason_code: credit.reason_code,
+      _reason: credit.reason,
+    });
+    setSavingCredit(false);
+    if (error) return toast.error(error.message);
+    toast.success("Credit note issued");
+    setCredit({ amount: 0, reason_code: "wrong_amount", reason: "" });
+    setCreditOpen(false);
+    load();
+  }
 
   async function load() {
     const { data: i } = await supabase
@@ -91,8 +122,13 @@ function InvoiceDetail() {
       .eq("id", id)
       .single();
     setInv(i);
-    const [it, py] = await Promise.all([
+    const [it, cr, py] = await Promise.all([
       supabase.from("invoice_items").select("*").eq("invoice_id", id).order("sort_order"),
+      supabase
+        .from("credit_notes" as any)
+        .select("*")
+        .eq("invoice_id", id)
+        .order("created_at", { ascending: false }),
       supabase
         .from("payments")
         .select("*")
@@ -101,16 +137,21 @@ function InvoiceDetail() {
     ]);
     setItems(it.data ?? []);
     setPayments(py.data ?? []);
+    setCredits(((cr as any).data as any[]) ?? []);
     // Client statement
     if (i?.client_id && !restricted) {
       const { data: all } = await supabase
         .from("invoices")
-        .select("id, invoice_number, issue_date, due_date, total, amount_paid, status")
+        .select("id, invoice_number, issue_date, due_date, total, amount_paid, credited, status")
         .eq("client_id", i.client_id)
         .order("issue_date", { ascending: false });
       setClientAll(all ?? []);
       const billed = (all ?? []).reduce((s, r) => s + Number(r.total || 0), 0);
-      const paid = (all ?? []).reduce((s, r) => s + Number(r.amount_paid || 0), 0);
+      // Credit notes reduce what the client owes, so they are counted with what's settled.
+      const paid = (all ?? []).reduce(
+        (s, r: any) => s + Number(r.amount_paid || 0) + Number(r.credited || 0),
+        0,
+      );
       setStatement({ billed, paid, balance: billed - paid });
     }
   }
@@ -220,7 +261,7 @@ function InvoiceDetail() {
 
   if (!inv) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
-  const balance = Number(inv.total || 0) - Number(inv.amount_paid || 0);
+  const balance = Number(inv.total || 0) - Number(inv.amount_paid || 0) - Number(inv.credited || 0);
 
   return (
     <div className="space-y-4">
@@ -294,6 +335,9 @@ function InvoiceDetail() {
           {[
             ["Total", money(inv.total), ""],
             ["Paid", money(inv.amount_paid), "text-emerald-700"],
+            ...(Number(inv.credited) > 0
+              ? [["Credited", money(inv.credited), "text-purple-700"]]
+              : []),
             ["Balance due", money(balance), balance > 0 ? "text-amber-700" : "text-emerald-700"],
           ].map(([label, value, tone]) => (
             <div key={label}>
@@ -584,6 +628,12 @@ function InvoiceDetail() {
               <span>Amount Paid</span>
               <span>{money(inv.amount_paid)}</span>
             </div>
+            {Number(inv.credited) > 0 && (
+              <div className="flex justify-between text-purple-700">
+                <span>Credit notes</span>
+                <span>-{money(inv.credited)}</span>
+              </div>
+            )}
             <div className="flex justify-between border-t pt-1 font-bold text-base">
               <span>Balance Due</span>
               <span className={balance > 0 ? "text-amber-700" : "text-emerald-700"}>
@@ -743,6 +793,98 @@ function InvoiceDetail() {
         </div>
       </div>
 
+      {/* Credit notes: reduce or cancel this invoice, with the reason on record */}
+      {inv.status !== "draft" && (
+        <div id="credit-notes" className="scroll-mt-20 rounded-lg border bg-card p-4 print:hidden">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold">Credit notes</h3>
+            {balance > 0 && (
+              <button
+                onClick={() => {
+                  setCredit({ ...credit, amount: balance });
+                  setCreditOpen((v) => !v);
+                }}
+                className="inline-flex items-center gap-2 px-3 h-8 rounded-md border text-sm"
+              >
+                <Plus className="h-4 w-4" /> Issue credit note
+              </button>
+            )}
+          </div>
+          {creditOpen && (
+            <form onSubmit={issueCredit} className="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-4">
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                max={balance}
+                placeholder="Amount to credit"
+                value={credit.amount || ""}
+                onChange={(e) => setCredit({ ...credit, amount: Number(e.target.value) })}
+                className="sm:col-span-3 h-9 px-2 border rounded-md bg-background text-sm"
+              />
+              <select
+                value={credit.reason_code}
+                onChange={(e) => setCredit({ ...credit, reason_code: e.target.value })}
+                className="sm:col-span-3 h-9 px-2 border rounded-md bg-background text-sm"
+              >
+                {Object.entries(CREDIT_REASONS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <input
+                placeholder="Explain why (required)"
+                value={credit.reason}
+                onChange={(e) => setCredit({ ...credit, reason: e.target.value })}
+                className="sm:col-span-4 h-9 px-2 border rounded-md bg-background text-sm"
+              />
+              <button
+                disabled={savingCredit}
+                className="sm:col-span-2 h-9 rounded-md bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50"
+              >
+                {savingCredit ? "Saving…" : "Issue"}
+              </button>
+              <p className="sm:col-span-12 text-xs text-muted-foreground">
+                Up to the unpaid balance of {money(balance)}. A credit note can't be edited or
+                deleted once issued. It goes to QuickBooks as a Credit Memo applied to this invoice.
+              </p>
+            </form>
+          )}
+          {credits.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No credit notes on this invoice.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-xs text-muted-foreground">
+                  <tr>
+                    <th className="text-left p-2">Number</th>
+                    <th className="text-left p-2">Date</th>
+                    <th className="text-left p-2">Reason</th>
+                    <th className="text-right p-2">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {credits.map((c) => (
+                    <tr key={c.id} className="border-t">
+                      <td className="p-2 font-mono">{c.credit_number}</td>
+                      <td className="p-2">{formatDate(c.issue_date)}</td>
+                      <td className="p-2">
+                        <span className="font-medium">
+                          {CREDIT_REASONS[c.reason_code] ?? c.reason_code}
+                        </span>
+                        <span className="text-muted-foreground"> — {c.reason}</span>
+                      </td>
+                      <td className="p-2 text-right text-purple-700">-{money(c.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Controls: status, dates, notes (Director/Admin only) */}
       {!restricted && (
         <details className="rounded-lg border bg-card p-4 print:hidden">
@@ -875,7 +1017,7 @@ function InvoiceDetail() {
               </thead>
               <tbody>
                 {clientAll.map((r) => {
-                  const bal = Number(r.total) - Number(r.amount_paid);
+                  const bal = Number(r.total) - Number(r.amount_paid) - Number((r as any).credited || 0);
                   return (
                     <tr key={r.id} className="border-t">
                       <td className="p-2">

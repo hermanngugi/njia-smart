@@ -2329,6 +2329,7 @@ export type Database = {
       invoices: {
         Row: {
           amount_paid: number;
+          credited: number;
           client_id: string;
           created_at: string;
           created_by: string | null;
@@ -2352,6 +2353,7 @@ export type Database = {
         };
         Insert: {
           amount_paid?: number;
+          credited?: number;
           client_id: string;
           created_at?: string;
           created_by?: string | null;
@@ -2375,6 +2377,7 @@ export type Database = {
         };
         Update: {
           amount_paid?: number;
+          credited?: number;
           client_id?: string;
           created_at?: string;
           created_by?: string | null;
