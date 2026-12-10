@@ -512,6 +512,276 @@ async function pushTopup(ctx: Ctx, row: Json): Promise<string | null> {
   return res.Transfer.Id;
 }
 
+async function vendorId(ctx: Ctx, supplierId: string): Promise<string> {
+  const { data: link } = await db
+    .from("qbo_vendor_links")
+    .select("qbo_vendor_id")
+    .eq("supplier_id", supplierId)
+    .eq("realm_id", ctx.realm)
+    .maybeSingle();
+  if (link) return link.qbo_vendor_id;
+  const { data: s } = await db.from("suppliers").select("*").eq("id", supplierId).maybeSingle();
+  if (!s) throw new Error("The supplier on this bill no longer exists.");
+  const name = qbName(s.name || "Unnamed supplier");
+  const payload = (displayName: string) => ({
+    DisplayName: displayName,
+    CompanyName: qbName(s.name),
+    ...(s.email ? { PrimaryEmailAddr: { Address: String(s.email).slice(0, 100) } } : {}),
+    ...(s.phone ? { PrimaryPhone: { FreeFormNumber: String(s.phone).slice(0, 30) } } : {}),
+    ...(s.kra_pin ? { TaxIdentifier: String(s.kra_pin).slice(0, 20) } : {}),
+    Notes: [s.kra_pin ? `KRA PIN: ${s.kra_pin}` : null, `Njia Smart supplier ${s.id}`]
+      .filter(Boolean)
+      .join("\n"),
+  });
+  let vendor = await queryOne(ctx.conn, "Vendor", `DisplayName = '${q(name)}'`);
+  if (!vendor) {
+    try {
+      vendor = (await api(ctx.conn, "POST", "vendor", payload(name))).Vendor;
+    } catch (e) {
+      // Name already used by a customer or employee: make it unique.
+      if (!(e instanceof QboApiError) || e.code !== "6240") throw e;
+      vendor = (
+        await api(ctx.conn, "POST", "vendor", payload(qbName(`${name} (supplier)`)))
+      ).Vendor;
+    }
+  }
+  if (!vendor?.Id) throw new Error(`Could not create the vendor "${name}" in QuickBooks.`);
+  await db
+    .from("qbo_vendor_links")
+    .upsert({ supplier_id: supplierId, realm_id: ctx.realm, qbo_vendor_id: vendor.Id });
+  return vendor.Id;
+}
+
+/** Expense account for a bill: one named like its category, else any active expense account. */
+async function expenseAccountId(ctx: Ctx, category?: string | null): Promise<string> {
+  const key = `exp:${category ?? ""}`;
+  if (ctx.accounts.has(key)) return ctx.accounts.get(key)!;
+  const acct =
+    (category
+      ? await queryOne(
+          ctx.conn,
+          "Account",
+          `Classification = 'Expense' and Active = true and Name = '${q(qbName(category))}'`,
+        )
+      : null) ??
+    (await queryOne(
+      ctx.conn,
+      "Account",
+      "Classification = 'Expense' and AccountType = 'Expense' and Active = true",
+    ));
+  if (!acct) throw new Error("QuickBooks has no expense account to post supplier bills to.");
+  ctx.accounts.set(key, acct.Id);
+  return acct.Id;
+}
+
+/** The bank/cash account a bill is paid from: one named like the method, else the first bank account. */
+async function bankAccountId(ctx: Ctx, method?: string | null): Promise<string> {
+  const key = `bank:${method ?? ""}`;
+  if (ctx.accounts.has(key)) return ctx.accounts.get(key)!;
+  const byName = method
+    ? await queryOne(
+        ctx.conn,
+        "Account",
+        `AccountType = 'Bank' and Active = true and Name like '%${q(method)}%'`,
+      )
+    : null;
+  const acct =
+    byName ?? (await queryOne(ctx.conn, "Account", "AccountType = 'Bank' and Active = true"));
+  if (!acct) throw new Error("QuickBooks has no bank account to pay bills from.");
+  ctx.accounts.set(key, acct.Id);
+  return acct.Id;
+}
+
+async function pushBill(ctx: Ctx, row: Json): Promise<string | null> {
+  const existing = row.realm_id === ctx.realm ? row.qbo_id : null;
+  if (row.action === "delete") {
+    if (!existing) return null;
+    const token = await readSyncToken(ctx, "bill", existing);
+    if (token !== null)
+      await api(ctx.conn, "POST", "bill?operation=delete", { Id: existing, SyncToken: token });
+    return null;
+  }
+  const { data: b } = await db.from("supplier_bills").select("*").eq("id", row.local_id).maybeSingle();
+  if (!b) return existing;
+  const amount = money(b.amount);
+  const body: Json = {
+    VendorRef: { value: await vendorId(ctx, b.supplier_id) },
+    DocNumber: String(b.supplier_ref || b.bill_number || "").slice(0, 21) || undefined,
+    TxnDate: b.bill_date ?? undefined,
+    DueDate: b.due_date ?? undefined,
+    PrivateNote: [b.description, `Njia Smart bill ${b.bill_number} ${b.id}`]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 4000),
+    Line: [
+      {
+        DetailType: "AccountBasedExpenseLineDetail",
+        Amount: amount,
+        Description: String(b.description || b.category || "Supplier bill").slice(0, 4000),
+        AccountBasedExpenseLineDetail: { AccountRef: { value: await expenseAccountId(ctx, b.category) } },
+      },
+    ],
+  };
+  if (existing) {
+    const token = await readSyncToken(ctx, "bill", existing);
+    if (token !== null) {
+      const res = await api(ctx.conn, "POST", "bill", {
+        ...body,
+        Id: existing,
+        SyncToken: token,
+        sparse: true,
+      });
+      return res.Bill.Id;
+    }
+  }
+  const res = await api(ctx.conn, "POST", `bill?requestid=${requestId(ctx, row)}`, body);
+  return res.Bill.Id;
+}
+
+async function pushBillPayment(ctx: Ctx, row: Json): Promise<string | null> {
+  const existing = row.realm_id === ctx.realm ? row.qbo_id : null;
+  if (row.action === "delete") {
+    if (!existing) return null;
+    const token = await readSyncToken(ctx, "billpayment", existing);
+    if (token !== null)
+      await api(ctx.conn, "POST", "billpayment?operation=delete", { Id: existing, SyncToken: token });
+    return null;
+  }
+  const { data: p } = await db
+    .from("supplier_bill_payments")
+    .select("*")
+    .eq("id", row.local_id)
+    .maybeSingle();
+  if (!p) return existing;
+  const { data: link } = await db
+    .from("qbo_sync_queue")
+    .select("qbo_id, realm_id")
+    .eq("local_type", "bill")
+    .eq("local_id", p.bill_id)
+    .maybeSingle();
+  if (!link?.qbo_id || link.realm_id !== ctx.realm)
+    throw new Waiting("Waiting for its bill to reach QuickBooks first.");
+  const { data: b } = await db
+    .from("supplier_bills")
+    .select("supplier_id, bill_number")
+    .eq("id", p.bill_id)
+    .maybeSingle();
+  const amount = money(p.amount);
+  const body: Json = {
+    VendorRef: { value: await vendorId(ctx, b.supplier_id) },
+    PayType: "Check",
+    CheckPayment: { BankAccountRef: { value: await bankAccountId(ctx, p.method) } },
+    TotalAmt: amount,
+    TxnDate: p.payment_date ?? undefined,
+    ...(p.reference ? { DocNumber: String(p.reference).slice(0, 21) } : {}),
+    PrivateNote: [p.method ? `Method: ${p.method}` : null, p.notes, `Njia Smart bill payment ${p.id}`]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 4000),
+    Line: [{ Amount: amount, LinkedTxn: [{ TxnId: link.qbo_id, TxnType: "Bill" }] }],
+  };
+  if (existing) {
+    const token = await readSyncToken(ctx, "billpayment", existing);
+    if (token !== null) {
+      const res = await api(ctx.conn, "POST", "billpayment", {
+        ...body,
+        Id: existing,
+        SyncToken: token,
+        sparse: true,
+      });
+      return res.BillPayment.Id;
+    }
+  }
+  const res = await api(ctx.conn, "POST", `billpayment?requestid=${requestId(ctx, row)}`, body);
+  return res.BillPayment.Id;
+}
+
+/**
+ * A credit note becomes a Credit Memo, then a zero-value Payment that applies it to the
+ * invoice (QuickBooks's way of using a credit), so the invoice balance drops there too.
+ * Credit notes are never edited or deleted, so only the create path exists.
+ */
+async function pushCreditNote(ctx: Ctx, row: Json): Promise<{ id: string; extra: string | null }> {
+  const { data: c } = await db.from("credit_notes").select("*").eq("id", row.local_id).maybeSingle();
+  if (!c) return { id: row.qbo_id, extra: row.extra_qbo_id ?? null };
+  const { data: link } = await db
+    .from("qbo_sync_queue")
+    .select("qbo_id, realm_id")
+    .eq("local_type", "invoice")
+    .eq("local_id", c.invoice_id)
+    .maybeSingle();
+  if (!link?.qbo_id || link.realm_id !== ctx.realm)
+    throw new Waiting("Waiting for its invoice to reach QuickBooks first.");
+  const { data: inv } = await db.from("invoices").select("*").eq("id", c.invoice_id).maybeSingle();
+  const customer = await customerId(ctx, c.client_id);
+  const amount = money(c.amount);
+
+  let memoId: string | null = row.realm_id === ctx.realm ? row.qbo_id : null;
+  if (!memoId) {
+    // Split any VAT proportionally so the VAT account is credited too.
+    const vatShare =
+      inv && Number(inv.total) > 0 ? money((amount * Number(inv.vat_amount || 0)) / Number(inv.total)) : 0;
+    const net = money(amount - vatShare);
+    const Line: Json[] = [
+      {
+        DetailType: "SalesItemLineDetail",
+        Amount: net,
+        Description: String(`Credit note: ${c.reason}`).slice(0, 4000),
+        SalesItemLineDetail: {
+          ItemRef: { value: await itemId(ctx, inv?.service_line || DEFAULT_ITEM) },
+          Qty: 1,
+          UnitPrice: net,
+        },
+      },
+    ];
+    if (vatShare > 0)
+      Line.push({
+        DetailType: "SalesItemLineDetail",
+        Amount: vatShare,
+        Description: "VAT",
+        SalesItemLineDetail: { ItemRef: { value: await itemId(ctx, VAT_ITEM, "vat") }, Qty: 1, UnitPrice: vatShare },
+      });
+    const res = await api(ctx.conn, "POST", `creditmemo?requestid=${requestId(ctx, row)}`, {
+      CustomerRef: { value: customer },
+      DocNumber: String(c.credit_number).slice(0, 21),
+      TxnDate: c.issue_date,
+      CustomerMemo: { value: `Credit note for ${inv?.invoice_number ?? "invoice"}: ${c.reason}`.slice(0, 1000) },
+      PrivateNote: `Reason: ${c.reason_code} - ${c.reason}\nNjia Smart credit note ${c.id}`.slice(0, 4000),
+      Line,
+    });
+    memoId = res.CreditMemo.Id as string;
+    // Remember the memo straight away: if applying it fails, the retry must not create a second one.
+    await db
+      .from("qbo_sync_queue")
+      .update({ qbo_id: memoId, realm_id: ctx.realm })
+      .eq("local_type", "credit_note")
+      .eq("local_id", row.local_id);
+  }
+
+  let applyId: string | null = row.realm_id === ctx.realm ? (row.extra_qbo_id ?? null) : null;
+  if (!applyId) {
+    const res = await api(ctx.conn, "POST", `payment?requestid=${requestId(ctx, { local_id: `${row.local_id}a` })}`, {
+      CustomerRef: { value: customer },
+      TotalAmt: 0,
+      TxnDate: c.issue_date,
+      PrivateNote: `Applies credit note ${c.credit_number}\nNjia Smart credit note application ${c.id}`,
+      Line: [
+        { Amount: amount, LinkedTxn: [{ TxnId: link.qbo_id, TxnType: "Invoice" }] },
+        { Amount: amount, LinkedTxn: [{ TxnId: memoId, TxnType: "CreditMemo" }] },
+      ],
+    });
+    applyId = res.Payment.Id as string;
+  }
+  return { id: memoId!, extra: applyId };
+}
+
+/**
+ * Send everything waiting in the queue. Order matters: removed payments first (QuickBooks
+ * won't delete an invoice that still has a payment), then invoices, then payments, then
+ * removed invoices. Bills go before their payments in the same way. Safe to call often and
+ * from several places; each row is claimed first.
+ */
+
 /**
  * Send everything waiting in the queue. Order matters: removed payments first (QuickBooks
  * won't delete an invoice that still has a payment), then invoices, then payments, then
@@ -535,7 +805,7 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
     .from("qbo_sync_queue")
     .select("*")
     .in("status", statuses)
-    .in("local_type", ["invoice", "payment", "bill", "bill_payment", "credit_note"])
+    .in("local_type", ["invoice", "payment", "expense", "topup", "bill", "bill_payment", "credit_note"])
     .order("dirty_at")
     .limit(opts.limit ?? 100);
   const stale = Date.now() - 5 * 60_000; // a push that crashed mid-way leaves rows "processing"
@@ -572,14 +842,19 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
 
     const now = new Date().toISOString();
     try {
-      const qboId =
-        row.local_type === "invoice"
-          ? await pushInvoice(ctx, row)
-          : row.local_type === "expense"
-            ? await pushExpense(ctx, row)
-            : row.local_type === "topup"
-              ? await pushTopup(ctx, row)
-              : await pushPayment(ctx, row);
+      let extra: string | null = null;
+      let qboId: string | null;
+      if (row.local_type === "invoice") qboId = await pushInvoice(ctx, row);
+      else if (row.local_type === "payment") qboId = await pushPayment(ctx, row);
+      else if (row.local_type === "expense") qboId = await pushExpense(ctx, row);
+      else if (row.local_type === "topup") qboId = await pushTopup(ctx, row);
+      else if (row.local_type === "bill") qboId = await pushBill(ctx, row);
+      else if (row.local_type === "bill_payment") qboId = await pushBillPayment(ctx, row);
+      else {
+        const r = await pushCreditNote(ctx, row);
+        qboId = r.id;
+        extra = r.extra;
+      }
       if (row.action === "delete") {
         await db
           .from("qbo_sync_queue")
@@ -650,6 +925,9 @@ export async function pushQueueSummary() {
 export async function queueExistingRecords() {
   const { data: invs } = await db.from("invoices").select("id").neq("status", "draft");
   const { data: pays } = await db.from("payments").select("id");
+  const { data: bills } = await db.from("supplier_bills").select("id");
+  const { data: billPays } = await db.from("supplier_bill_payments").select("id");
+  const { data: credits } = await db.from("credit_notes").select("id");
   const { data: exps } = await db.from("office_expenses").select("id").eq("status", "approved");
   const { data: tops } = await db.from("petty_cash_topups").select("id").eq("status", "approved");
   const now = new Date().toISOString();
@@ -658,6 +936,9 @@ export async function queueExistingRecords() {
     ...(pays ?? []).map((r: Json) => ({ local_type: "payment", local_id: r.id })),
     ...(exps ?? []).map((r: Json) => ({ local_type: "expense", local_id: r.id })),
     ...(tops ?? []).map((r: Json) => ({ local_type: "topup", local_id: r.id })),
+    ...(bills ?? []).map((r: Json) => ({ local_type: "bill", local_id: r.id })),
+    ...(billPays ?? []).map((r: Json) => ({ local_type: "bill_payment", local_id: r.id })),
+    ...(credits ?? []).map((r: Json) => ({ local_type: "credit_note", local_id: r.id })),
   ];
   for (let i = 0; i < rows.length; i += 500) {
     // Rows already pushed to this company keep their QuickBooks id and are updated, not duplicated.
