@@ -21,6 +21,7 @@ import { formatDate, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { ClientSelect } from "@/components/client-select";
 import { PettyCashExpenses } from "@/components/petty-cash-expenses";
+import { RecurringInvoices } from "@/components/recurring-invoices";
 
 export const Route = createFileRoute("/_authed/accounts")({
   validateSearch: (s: Record<string, unknown>) =>
@@ -95,7 +96,7 @@ function AccountsPage() {
   const search = Route.useSearch();
   const [rows, setRows] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
-  const [view, setView] = useState<"invoices" | "payments" | "petty">("invoices");
+  const [view, setView] = useState<"invoices" | "payments" | "recurring" | "petty">("invoices");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [amountFilter, setAmountFilter] = useState<"all" | "outstanding" | "overdue" | "collected">(
@@ -425,7 +426,7 @@ function AccountsPage() {
 
       <div className="inline-flex rounded-lg border bg-muted/40 p-1 text-sm" role="tablist">
         {(canPetty
-          ? (["invoices", "payments", "petty"] as const)
+          ? (["invoices", "payments", "recurring", "petty"] as const)
           : (["invoices", "payments"] as const)
         ).map((v) => (
           <button
@@ -435,12 +436,13 @@ function AccountsPage() {
             onClick={() => setView(v)}
             className={`px-4 h-8 rounded-md font-medium capitalize ${view === v ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
           >
-            {v === "petty" ? "Petty cash & expenses" : v}
+            {v === "petty" ? "Petty cash & expenses" : v === "recurring" ? "Recurring" : v}
           </button>
         ))}
       </div>
 
       {view === "petty" && canPetty && <PettyCashExpenses />}
+      {view === "recurring" && canPetty && <RecurringInvoices />}
 
       {view === "invoices" && (
         <>
