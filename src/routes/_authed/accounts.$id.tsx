@@ -13,6 +13,7 @@ import {
   FileText,
   Mail,
   Send,
+  Bell,
 } from "lucide-react";
 import { formatDate, formatDateTime, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
@@ -255,6 +256,19 @@ function InvoiceDetail() {
               <Send className="h-4 w-4" /> Send invoice
             </button>
           )}
+          {canEmail &&
+            inv.client_id &&
+            inv.status !== "draft" &&
+            Number(inv.total || 0) - Number(inv.amount_paid || 0) > 0.005 && (
+              <Link
+                to="/clients/$id"
+                params={{ id: inv.client_id }}
+                search={{ tab: "Messages", compose: "reminder", ref: inv.id }}
+                className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm"
+              >
+                <Bell className="h-4 w-4" /> Send reminder
+              </Link>
+            )}
           {canEmail && inv.client_id && (
             <Link
               to="/clients/$id"
