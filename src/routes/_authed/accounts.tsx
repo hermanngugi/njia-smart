@@ -20,6 +20,7 @@ import {
 import { formatDate, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { ClientSelect } from "@/components/client-select";
+import { PettyCashExpenses } from "@/components/petty-cash-expenses";
 
 export const Route = createFileRoute("/_authed/accounts")({
   validateSearch: (s: Record<string, unknown>) =>
@@ -84,13 +85,17 @@ function csvCell(v: any) {
 }
 
 function AccountsPage() {
-  const { isAdmin, user } = useAuth();
+  const { isAdmin, user, roles } = useAuth();
+  const canPetty = roles.some((r) =>
+    ["director", "admin", "accountant", "accounts_assistant"].includes(r),
+  );
   // Director/Admin see the whole book. Everyone else only sees invoices raised
   // on their own clients (enforced by RLS too) and never the firm-wide totals.
   const restricted = !isAdmin;
   const search = Route.useSearch();
   const [rows, setRows] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
+  const [view, setView] = useState<"invoices" | "payments" | "petty">("invoices");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [amountFilter, setAmountFilter] = useState<"all" | "outstanding" | "overdue" | "collected">(
@@ -399,13 +404,15 @@ function AccountsPage() {
               <RefreshCw className="h-4 w-4" /> QuickBooks
             </Link>
           )}
-          <button
-            onClick={() => setPayOpen(true)}
-            className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm font-medium"
-          >
-            <Receipt className="h-4 w-4" /> Record Payment
-          </button>
-          {!restricted && (
+          {view === "payments" && (
+            <button
+              onClick={() => setPayOpen(true)}
+              className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm font-medium"
+            >
+              <Receipt className="h-4 w-4" /> Record Payment
+            </button>
+          )}
+          {!restricted && view === "invoices" && (
             <button
               onClick={() => setOpen(true)}
               className="inline-flex items-center gap-2 px-3 h-9 rounded-md bg-primary text-primary-foreground text-sm font-medium"
@@ -416,273 +423,302 @@ function AccountsPage() {
         </div>
       </div>
 
-      {/* KPIs: firm-wide totals are for Director/Admin only */}
-      {!restricted && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Kpi
-            label="Total Billed"
-            value={money(kpi.billed)}
-            icon={<FileText className="h-4 w-4" />}
-            tone="blue"
-            onClick={() => {
-              setAmountFilter("all");
-              setStatusFilter("all");
-            }}
-          />
-          <Kpi
-            label="Collected"
-            value={money(kpi.collected)}
-            icon={<Wallet className="h-4 w-4" />}
-            tone="emerald"
-            onClick={() => {
-              setAmountFilter("collected");
-              setStatusFilter("all");
-            }}
-          />
-          <Kpi
-            label="Outstanding"
-            value={money(kpi.outstanding)}
-            icon={<TrendingUp className="h-4 w-4" />}
-            tone="amber"
-            onClick={() => {
-              setAmountFilter("outstanding");
-              setStatusFilter("all");
-            }}
-          />
-          <Kpi
-            label="Overdue"
-            value={money(kpi.overdue)}
-            icon={<AlertCircle className="h-4 w-4" />}
-            tone="red"
-            onClick={() => {
-              setAmountFilter("overdue");
-              setStatusFilter("all");
-            }}
-          />
-        </div>
+      <div className="inline-flex rounded-lg border bg-muted/40 p-1 text-sm" role="tablist">
+        {(canPetty
+          ? (["invoices", "payments", "petty"] as const)
+          : (["invoices", "payments"] as const)
+        ).map((v) => (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={view === v}
+            onClick={() => setView(v)}
+            className={`px-4 h-8 rounded-md font-medium capitalize ${view === v ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {v === "petty" ? "Petty cash & expenses" : v}
+          </button>
+        ))}
+      </div>
+
+      {view === "petty" && canPetty && <PettyCashExpenses />}
+
+      {view === "invoices" && (
+        <>
+          {/* KPIs: firm-wide totals are for Director/Admin only */}
+          {!restricted && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <Kpi
+                label="Total Billed"
+                value={money(kpi.billed)}
+                icon={<FileText className="h-4 w-4" />}
+                tone="blue"
+                onClick={() => {
+                  setAmountFilter("all");
+                  setStatusFilter("all");
+                }}
+              />
+              <Kpi
+                label="Collected"
+                value={money(kpi.collected)}
+                icon={<Wallet className="h-4 w-4" />}
+                tone="emerald"
+                onClick={() => {
+                  setAmountFilter("collected");
+                  setStatusFilter("all");
+                }}
+              />
+              <Kpi
+                label="Outstanding"
+                value={money(kpi.outstanding)}
+                icon={<TrendingUp className="h-4 w-4" />}
+                tone="amber"
+                onClick={() => {
+                  setAmountFilter("outstanding");
+                  setStatusFilter("all");
+                }}
+              />
+              <Kpi
+                label="Overdue"
+                value={money(kpi.overdue)}
+                icon={<AlertCircle className="h-4 w-4" />}
+                tone="red"
+                onClick={() => {
+                  setAmountFilter("overdue");
+                  setStatusFilter("all");
+                }}
+              />
+            </div>
+          )}
+
+          <section className="rounded-lg border bg-card">
+            {/* Filters */}
+            <div className="flex flex-wrap gap-2 items-center border-b p-3">
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search invoice # or client…"
+                className="h-9 px-3 rounded-md border bg-background text-sm w-full sm:w-64"
+              />
+              <select
+                value={amountFilter}
+                onChange={(e) => setAmountFilter(e.target.value as typeof amountFilter)}
+                className="h-9 px-2 rounded-md border bg-background text-sm"
+              >
+                <option value="all">All balances</option>
+                <option value="outstanding">Outstanding</option>
+                <option value="overdue">Overdue</option>
+                <option value="collected">Has payments</option>
+              </select>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-9 px-2 rounded-md border bg-background text-sm"
+              >
+                <option value="all">All statuses</option>
+                {STATUS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              {!restricted && (
+                <select
+                  value={handlerFilter}
+                  onChange={(e) => setHandlerFilter(e.target.value)}
+                  className="h-9 px-2 rounded-md border bg-background text-sm"
+                  title="Show one person's portfolio"
+                >
+                  <option value="all">All handlers</option>
+                  <option value="none">No handler assigned</option>
+                  {staff.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.full_name ?? "Unnamed"}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                onClick={exportCsv}
+                className="h-9 px-3 rounded-md border text-sm inline-flex items-center gap-2 hover:bg-muted sm:ml-auto"
+              >
+                <Download className="h-4 w-4" /> Export CSV
+              </button>
+            </div>
+
+            {/* Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
+                  <tr>
+                    <th className="text-left p-3">Invoice</th>
+                    <th className="text-left p-3">Customer</th>
+                    <th className="text-left p-3">Due</th>
+                    <th className="text-left p-3">Item</th>
+                    <th className="text-right p-3">Collected</th>
+                    <th className="text-right p-3">Balance</th>
+                    <th className="text-left p-3">Handled by</th>
+                    <th className="text-left p-3">Status</th>
+                    <th className="p-3" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="p-8 text-center text-muted-foreground">
+                        No invoices match this view.
+                      </td>
+                    </tr>
+                  )}
+                  {filtered.map((r) => {
+                    const bal = Number(r.total || 0) - Number(r.amount_paid || 0);
+                    const item = itemsOf(r);
+                    const names = handlerNames(r.id);
+                    return (
+                      <tr key={r.id} className="border-t hover:bg-muted/30">
+                        <td className="p-3">
+                          <Link
+                            to="/accounts/$id"
+                            params={{ id: r.id }}
+                            className="font-medium text-primary"
+                          >
+                            {r.invoice_number}
+                          </Link>
+                          <div className="text-xs text-muted-foreground whitespace-nowrap">
+                            {formatDate(r.issue_date)}
+                          </div>
+                        </td>
+                        <td className="p-3">{r.clients?.company_name ?? "—"}</td>
+                        <td className="p-3 whitespace-nowrap">
+                          {formatDate(r.due_date)}
+                          <div className="text-xs text-muted-foreground">
+                            {termsOf(r.issue_date, r.due_date)}
+                          </div>
+                        </td>
+                        <td className="p-3 max-w-[260px] truncate" title={item}>
+                          {item || "—"}
+                        </td>
+                        <td className="p-3 text-right whitespace-nowrap text-emerald-700">
+                          {money(r.amount_paid)}
+                        </td>
+                        <td
+                          className={`p-3 text-right whitespace-nowrap ${bal > 0 ? "text-amber-700" : ""}`}
+                        >
+                          {money(bal)}
+                        </td>
+                        <td className="p-3">
+                          {names.length === 0 ? (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {names.map((n, i) => (
+                                <span
+                                  key={i}
+                                  className="text-xs px-1.5 py-0.5 rounded bg-muted whitespace-nowrap"
+                                >
+                                  {n}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[r.status] ?? "bg-muted"}`}
+                          >
+                            {r.status}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right">
+                          {isAdmin && (
+                            <button
+                              onClick={() => del(r.id)}
+                              className="p-1 text-muted-foreground hover:text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
       )}
 
-      <section className="rounded-lg border bg-card">
-        {/* Filters */}
-        <div className="flex flex-wrap gap-2 items-center border-b p-3">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search invoice # or client…"
-            className="h-9 px-3 rounded-md border bg-background text-sm w-full sm:w-64"
-          />
-          <select
-            value={amountFilter}
-            onChange={(e) => setAmountFilter(e.target.value as typeof amountFilter)}
-            className="h-9 px-2 rounded-md border bg-background text-sm"
-          >
-            <option value="all">All balances</option>
-            <option value="outstanding">Outstanding</option>
-            <option value="overdue">Overdue</option>
-            <option value="collected">Has payments</option>
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 px-2 rounded-md border bg-background text-sm"
-          >
-            <option value="all">All statuses</option>
-            {STATUS.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          {!restricted && (
-            <select
-              value={handlerFilter}
-              onChange={(e) => setHandlerFilter(e.target.value)}
-              className="h-9 px-2 rounded-md border bg-background text-sm"
-              title="Show one person's portfolio"
-            >
-              <option value="all">All handlers</option>
-              <option value="none">No handler assigned</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.full_name ?? "Unnamed"}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            onClick={exportCsv}
-            className="h-9 px-3 rounded-md border text-sm inline-flex items-center gap-2 hover:bg-muted sm:ml-auto"
-          >
-            <Download className="h-4 w-4" /> Export CSV
-          </button>
-        </div>
-
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th className="text-left p-3">Invoice</th>
-                <th className="text-left p-3">Customer</th>
-                <th className="text-left p-3">Due</th>
-                <th className="text-left p-3">Item</th>
-                <th className="text-right p-3">Collected</th>
-                <th className="text-right p-3">Balance</th>
-                <th className="text-left p-3">Handled by</th>
-                <th className="text-left p-3">Status</th>
-                <th className="p-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 && (
+      {view === "payments" && (
+        <>
+          {/* Recent payments (includes standalone) */}
+          <div className="rounded-lg border bg-card overflow-x-auto">
+            <div className="p-3 border-b flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Payments</h2>
+              <span className="text-xs text-muted-foreground">{payments.length} shown</span>
+            </div>
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-muted-foreground">
-                    No invoices match this view.
-                  </td>
+                  <th className="text-left p-3">Date</th>
+                  <th className="text-left p-3">Client</th>
+                  <th className="text-left p-3">Invoice</th>
+                  <th className="text-left p-3">Method</th>
+                  <th className="text-left p-3">Reference</th>
+                  <th className="text-left p-3">Receipt</th>
+                  <th className="text-right p-3">Amount</th>
                 </tr>
-              )}
-              {filtered.map((r) => {
-                const bal = Number(r.total || 0) - Number(r.amount_paid || 0) - Number(r.credited || 0);
-                const item = itemsOf(r);
-                const names = handlerNames(r.id);
-                return (
-                  <tr key={r.id} className="border-t hover:bg-muted/30">
-                    <td className="p-3">
-                      <Link
-                        to="/accounts/$id"
-                        params={{ id: r.id }}
-                        className="font-medium text-primary"
-                      >
-                        {r.invoice_number}
-                      </Link>
-                      <div className="text-xs text-muted-foreground whitespace-nowrap">
-                        {formatDate(r.issue_date)}
-                      </div>
-                    </td>
-                    <td className="p-3">{r.clients?.company_name ?? "—"}</td>
-                    <td className="p-3 whitespace-nowrap">
-                      {formatDate(r.due_date)}
-                      <div className="text-xs text-muted-foreground">
-                        {termsOf(r.issue_date, r.due_date)}
-                      </div>
-                    </td>
-                    <td className="p-3 max-w-[260px] truncate" title={item}>
-                      {item || "—"}
-                    </td>
-                    <td className="p-3 text-right whitespace-nowrap text-emerald-700">
-                      {money(r.amount_paid)}
-                    </td>
-                    <td
-                      className={`p-3 text-right whitespace-nowrap ${bal > 0 ? "text-amber-700" : ""}`}
-                    >
-                      {money(bal)}
-                    </td>
-                    <td className="p-3">
-                      {names.length === 0 ? (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      ) : (
-                        <div className="flex flex-wrap gap-1">
-                          {names.map((n, i) => (
-                            <span
-                              key={i}
-                              className="text-xs px-1.5 py-0.5 rounded bg-muted whitespace-nowrap"
-                            >
-                              {n}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td className="p-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[r.status] ?? "bg-muted"}`}
-                      >
-                        {r.status}
-                      </span>
-                    </td>
-                    <td className="p-3 text-right">
-                      {isAdmin && (
-                        <button
-                          onClick={() => del(r.id)}
-                          className="p-1 text-muted-foreground hover:text-destructive"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
+              </thead>
+              <tbody>
+                {payments.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="p-6 text-center text-muted-foreground">
+                      No payments recorded yet.
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Recent payments (includes standalone) */}
-      <div className="rounded-lg border bg-card overflow-x-auto">
-        <div className="p-3 border-b flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Recent Payments</h2>
-          <span className="text-xs text-muted-foreground">{payments.length} shown</span>
-        </div>
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
-            <tr>
-              <th className="text-left p-3">Date</th>
-              <th className="text-left p-3">Client</th>
-              <th className="text-left p-3">Invoice</th>
-              <th className="text-left p-3">Method</th>
-              <th className="text-left p-3">Reference</th>
-              <th className="text-left p-3">Receipt</th>
-              <th className="text-right p-3">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payments.length === 0 && (
-              <tr>
-                <td colSpan={7} className="p-6 text-center text-muted-foreground">
-                  No payments recorded yet.
-                </td>
-              </tr>
-            )}
-            {payments.map((p) => (
-              <tr key={p.id} className="border-t hover:bg-muted/30">
-                <td className="p-3">{formatDate(p.payment_date)}</td>
-                <td className="p-3">{p.clients?.company_name ?? "—"}</td>
-                <td className="p-3">
-                  {p.invoice_id ? (
-                    <Link
-                      to="/accounts/$id"
-                      params={{ id: p.invoice_id }}
-                      className="text-primary font-medium"
-                    >
-                      {p.invoices?.invoice_number ?? "View"}
-                    </Link>
-                  ) : (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                      Standalone
-                    </span>
-                  )}
-                </td>
-                <td className="p-3 capitalize">{p.method}</td>
-                <td className="p-3 font-mono text-xs">{p.reference ?? "—"}</td>
-                <td className="p-3">
-                  {p.receipt_path ? (
-                    <button
-                      onClick={() => openReceipt(p.receipt_path)}
-                      className="inline-flex items-center gap-1 text-primary text-xs hover:underline"
-                    >
-                      <FileText className="h-3.5 w-3.5" /> View
-                    </button>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </td>
-                <td className="p-3 text-right font-medium text-emerald-700">{money(p.amount)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                )}
+                {payments.map((p) => (
+                  <tr key={p.id} className="border-t hover:bg-muted/30">
+                    <td className="p-3">{formatDate(p.payment_date)}</td>
+                    <td className="p-3">{p.clients?.company_name ?? "—"}</td>
+                    <td className="p-3">
+                      {p.invoice_id ? (
+                        <Link
+                          to="/accounts/$id"
+                          params={{ id: p.invoice_id }}
+                          className="text-primary font-medium"
+                        >
+                          {p.invoices?.invoice_number ?? "View"}
+                        </Link>
+                      ) : (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                          Standalone
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-3 capitalize">{p.method}</td>
+                    <td className="p-3 font-mono text-xs">{p.reference ?? "—"}</td>
+                    <td className="p-3">
+                      {p.receipt_path ? (
+                        <button
+                          onClick={() => openReceipt(p.receipt_path)}
+                          className="inline-flex items-center gap-1 text-primary text-xs hover:underline"
+                        >
+                          <FileText className="h-3.5 w-3.5" /> View
+                        </button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="p-3 text-right font-medium text-emerald-700">
+                      {money(p.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {open && (
         <div

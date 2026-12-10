@@ -106,6 +106,8 @@ function QuickBooksPage() {
 
   const [state, setState] = useState<any>(null);
   const [busy, setBusy] = useState<"" | "connect" | "refresh" | "disconnect">("");
+  const [discOpen, setDiscOpen] = useState(false);
+  const [discText, setDiscText] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
 
@@ -211,25 +213,6 @@ function QuickBooksPage() {
               <RefreshCw className={`h-4 w-4 ${busy === "refresh" ? "animate-spin" : ""}`} />{" "}
               {busy === "refresh" ? "Refreshing…" : "Refresh from QuickBooks"}
             </button>
-            {isAdmin && (
-              <button
-                disabled={busy !== ""}
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Disconnect QuickBooks? The copied QuickBooks data will be removed from Njia Smart.",
-                    )
-                  )
-                    void run("disconnect", async () => {
-                      await disconnect({ data: { integration_id: connection.id } });
-                      await reload();
-                    });
-                }}
-                className="h-9 px-3 rounded-md border text-sm inline-flex items-center gap-2 disabled:opacity-50"
-              >
-                <Unplug className="h-4 w-4" /> Disconnect
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -414,18 +397,32 @@ function QuickBooksPage() {
           {overview && (
             <>
               <div className="flex flex-wrap gap-2 text-sm">
-                <span
-                  className={`px-3 py-1 rounded-full border ${overview.summary.differences ? "border-red-300 text-red-700" : ""}`}
-                >
-                  {overview.summary.differences} invoice
-                  {overview.summary.differences === 1 ? "" : "s"} differ from Njia Smart
-                </span>
-                <span className="px-3 py-1 rounded-full border">
-                  {overview.summary.not_in_njia} only in QuickBooks
-                </span>
-                <span className="px-3 py-1 rounded-full border">
-                  {overview.summary.not_in_qbo} sent in Njia Smart but not in QuickBooks
-                </span>
+                {overview.summary.differences +
+                  overview.summary.not_in_njia +
+                  overview.summary.not_in_qbo ===
+                0 ? (
+                  <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                    Everything matches
+                  </span>
+                ) : (
+                  <>
+                    {overview.summary.differences > 0 && (
+                      <span className="px-3 py-1 rounded-full border border-red-300 text-red-700">
+                        {overview.summary.differences} differ from Njia Smart
+                      </span>
+                    )}
+                    {overview.summary.not_in_njia > 0 && (
+                      <span className="px-3 py-1 rounded-full border">
+                        {overview.summary.not_in_njia} only in QuickBooks
+                      </span>
+                    )}
+                    {overview.summary.not_in_qbo > 0 && (
+                      <span className="px-3 py-1 rounded-full border">
+                        {overview.summary.not_in_qbo} not yet in QuickBooks
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-2 items-center">
@@ -522,10 +519,11 @@ function QuickBooksPage() {
               </div>
 
               {overview.missing.length > 0 && (
-                <div className="bg-card border rounded-lg p-3">
-                  <h2 className="text-sm font-semibold mb-2">
+                <details className="bg-card border rounded-lg p-3">
+                  <summary className="text-sm font-semibold cursor-pointer">
                     Raised in Njia Smart but not found in QuickBooks ({overview.missing.length})
-                  </h2>
+                  </summary>
+                  <div className="h-2" />
                   <p className="text-xs text-muted-foreground mb-2">
                     Matched on invoice number. Enter these in QuickBooks (or correct the number) so
                     the books agree.
@@ -545,11 +543,14 @@ function QuickBooksPage() {
                       </div>
                     ))}
                   </div>
-                </div>
+                </details>
               )}
 
-              <div className="bg-card border rounded-lg p-3">
-                <h2 className="text-sm font-semibold mb-2">Recent payments in QuickBooks</h2>
+              <details className="bg-card border rounded-lg p-3">
+                <summary className="text-sm font-semibold cursor-pointer">
+                  Recent payments in QuickBooks ({overview.payments.length})
+                </summary>
+                <div className="h-2" />
                 {overview.payments.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No payments yet.</p>
                 ) : (
@@ -569,10 +570,83 @@ function QuickBooksPage() {
                     ))}
                   </div>
                 )}
-              </div>
+              </details>
             </>
           )}
+
+          {isAdmin && (
+            <details className="rounded-lg border bg-card p-3">
+              <summary className="text-sm font-semibold cursor-pointer">
+                Connection settings
+              </summary>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50/60 dark:bg-red-900/10 p-3">
+                <div className="text-sm">
+                  <div className="font-medium">Disconnect QuickBooks</div>
+                  <div className="text-xs text-muted-foreground">
+                    Stops sending invoices and payments, and removes the copied QuickBooks data from
+                    Njia Smart. Your QuickBooks books are not changed.
+                  </div>
+                </div>
+                <button
+                  disabled={busy !== ""}
+                  onClick={() => {
+                    setDiscText("");
+                    setDiscOpen(true);
+                  }}
+                  className="h-9 px-3 rounded-md border border-red-300 text-red-700 text-sm inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  <Unplug className="h-4 w-4" /> Disconnect…
+                </button>
+              </div>
+            </details>
+          )}
         </>
+      )}
+
+      {discOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+          onClick={() => setDiscOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-background rounded-lg shadow-xl w-full max-w-md p-5 space-y-3"
+          >
+            <h2 className="text-lg font-semibold">Disconnect QuickBooks?</h2>
+            <p className="text-sm text-muted-foreground">
+              New invoices and payments will stop going to QuickBooks, and the copied QuickBooks
+              data will be removed from Njia Smart. Type <b>DISCONNECT</b> to confirm.
+            </p>
+            <input
+              autoFocus
+              value={discText}
+              onChange={(e) => setDiscText(e.target.value)}
+              placeholder="DISCONNECT"
+              className="w-full h-9 px-3 rounded-md border bg-background text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setDiscOpen(false)}
+                className="px-3 h-9 rounded-md border text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={discText.trim() !== "DISCONNECT" || busy !== ""}
+                onClick={() => {
+                  setDiscOpen(false);
+                  void run("disconnect", async () => {
+                    await disconnect({ data: { integration_id: connection.id } });
+                    await reload();
+                  });
+                }}
+                className="px-3 h-9 rounded-md bg-red-600 text-white text-sm disabled:opacity-40"
+              >
+                Disconnect
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
