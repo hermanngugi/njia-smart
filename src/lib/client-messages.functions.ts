@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getRequest } from "@tanstack/react-start/server";
 import { buildInvoicePdf } from "@/lib/invoice-pdf.server";
 import { buildStatementPdf } from "@/lib/statement-pdf.server";
+import { buildCreditNotePdf } from "@/lib/credit-note-pdf.server";
 import type { AppRole } from "@/lib/auth";
 import {
   KIND_LABELS,
@@ -16,6 +17,7 @@ import {
   invoiceTemplate,
   reminderTemplate,
   statementTemplate,
+  creditNoteTemplate,
   progressTemplate,
   receiptTemplate,
   type MessageKind,
@@ -45,7 +47,7 @@ const draftInput = z.object({
   subject: z.string().max(200),
   body: z.string().max(20000),
   related_type: z
-    .enum(["payment", "invoice", "tax_return", "engagement", "advisory_project"])
+    .enum(["payment", "invoice", "tax_return", "engagement", "advisory_project", "credit_note"])
     .nullish(),
   related_id: z.string().uuid().nullish(),
 });
@@ -97,7 +99,7 @@ async function assertCanMessage(
     if (input.related_type !== need || !input.related_id)
       throw new Error(`Open this from the ${need} so the email is filled from the real record.`);
     const { data: rec } = await ctx.supabase
-      .from(need === "payment" ? "payments" : "invoices")
+      .from(need === "payment" ? "payments" : need === "credit_note" ? "credit_notes" : "invoices")
       .select("id, client_id")
       .eq("id", input.related_id)
       .maybeSingle();
@@ -403,6 +405,35 @@ export const sendClientMessage = createServerFn({ method: "POST" })
         failure = `Could not attach the statement PDF (${e instanceof Error ? e.message : "error"})`;
       }
     }
+    // Credit note emails carry the credit note as a PDF.
+    if (draft.related_type === "credit_note" && draft.related_id) {
+      try {
+        const { data: cn } = await db
+          .from("credit_notes")
+          .select("*, invoices(invoice_number,total,currency), clients(company_name,kra_pin)")
+          .eq("id", draft.related_id)
+          .maybeSingle();
+        if (!cn) throw new Error("credit note not found");
+        const bytes = await buildCreditNotePdf({
+          credit_number: cn.credit_number,
+          issue_date: cn.issue_date,
+          amount: Number(cn.amount),
+          reason: cn.reason,
+          currency: cn.invoices?.currency || "KES",
+          invoice_number: cn.invoices?.invoice_number ?? "",
+          invoice_total: Number(cn.invoices?.total || 0),
+          client: cn.clients ?? {},
+        });
+        payload.attachments = [
+          {
+            filename: `Credit note ${String(cn.credit_number).replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`,
+            content: Buffer.from(bytes).toString("base64"),
+          },
+        ];
+      } catch (e) {
+        failure = `Could not attach the credit note PDF (${e instanceof Error ? e.message : "error"})`;
+      }
+    }
     // Invoice emails always carry the invoice itself as a PDF.
     if (draft.related_type === "invoice" && draft.related_id) {
       try {
@@ -477,7 +508,7 @@ export const getMessagePrefill = createServerFn({ method: "GET" })
     z
       .object({
         client_id: z.string().uuid(),
-        kind: z.enum(["receipt", "invoice", "progress_report", "reminder", "statement"]),
+        kind: z.enum(["receipt", "invoice", "progress_report", "reminder", "statement", "credit_note"]),
         ref: z.string().uuid().optional(),
         greet: z.string().max(200),
         client_name: z.string().max(200),
@@ -563,6 +594,26 @@ export const getMessagePrefill = createServerFn({ method: "GET" })
         }),
         related_type: "invoice" as const,
         related_id: inv.id as string,
+      };
+    }
+    if (data.kind === "credit_note") {
+      if (!data.ref) throw new Error("No credit note selected.");
+      const { data: cn } = await sb.from("credit_notes").select("*").eq("id", data.ref).maybeSingle();
+      if (!cn || cn.client_id !== data.client_id) throw new Error("Credit note not found.");
+      const { data: inv } = await sb.from("invoices").select("invoice_number,total,amount_paid,credited,currency").eq("id", cn.invoice_id).maybeSingle();
+      if (!inv) throw new Error("Invoice not found.");
+      return {
+        ...creditNoteTemplate({
+          ...base,
+          creditNumber: cn.credit_number,
+          invoiceNumber: inv.invoice_number,
+          amount: Number(cn.amount),
+          currency: inv.currency || "KES",
+          reason: cn.reason,
+          balanceAfter: Number(inv.total || 0) - Number(inv.amount_paid || 0) - Number(inv.credited || 0),
+        }),
+        related_type: "credit_note" as const,
+        related_id: cn.id as string,
       };
     }
     if (data.kind === "statement") {

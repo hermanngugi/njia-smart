@@ -61,7 +61,7 @@ function InvoiceDetail() {
   const { isAdmin, roles } = useAuth();
   const navigate = useNavigate();
   const canEmail = allowedKinds(roles).includes("receipt");
-  const restricted = !isAdmin;
+  const restricted = !(isAdmin || roles.includes("accountant"));
   const [inv, setInv] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
@@ -862,6 +862,7 @@ function InvoiceDetail() {
                     <th className="text-left p-2">Date</th>
                     <th className="text-left p-2">Reason</th>
                     <th className="text-right p-2">Amount</th>
+                    <th className="p-2" />
                   </tr>
                 </thead>
                 <tbody>
@@ -876,6 +877,18 @@ function InvoiceDetail() {
                         <span className="text-muted-foreground"> — {c.reason}</span>
                       </td>
                       <td className="p-2 text-right text-purple-700">-{money(c.amount)}</td>
+                      <td className="p-2 text-right whitespace-nowrap">
+                        {canEmail && inv.client_id && (
+                          <Link
+                            to="/clients/$id"
+                            params={{ id: inv.client_id }}
+                            search={{ tab: "Messages", compose: "credit_note", ref: c.id }}
+                            className="inline-flex items-center gap-1 rounded-md border px-2 h-7 text-xs hover:bg-muted"
+                          >
+                            <Mail className="h-3.5 w-3.5" /> Email credit note
+                          </Link>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

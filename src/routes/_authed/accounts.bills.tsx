@@ -32,7 +32,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 const daysUntil = (d: string) => Math.round((Date.parse(d) - Date.parse(today())) / 86400000);
 
 function BillsPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, roles } = useAuth();
+  const canUse = isAdmin || roles.includes("accountant");
   const [bills, setBills] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [filter, setFilter] = useState<Filter>("due");
@@ -156,10 +157,10 @@ function BillsPage() {
     load();
   }
 
-  if (!isAdmin)
+  if (!canUse)
     return (
       <div className="p-6 text-sm text-muted-foreground">
-        Supplier bills are available to Directors and Admins.
+        Supplier bills are available to Directors, Admins and Accountants.
       </div>
     );
 
