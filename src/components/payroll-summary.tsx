@@ -66,7 +66,6 @@ export function PayrollSummary() {
   }, []);
 
   if (s === undefined) return null;
-  const statutory = s ? s.paye + s.nssf + s.shif + s.ahl : 0;
   return (
     <div className="rounded-lg border bg-card p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -83,12 +82,10 @@ export function PayrollSummary() {
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3">
             {[
-              ["Net pay to staff", s.net, `${s.staff} staff`],
-              ["Total cost to firm", s.employerCost, "gross + employer NSSF and housing levy"],
-              ["Statutory to remit", statutory, `due by ${new Date(s.due).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`],
-              ["Payroll cost this year", s.ytdCost, `${s.ytdMonths} month${s.ytdMonths === 1 ? "" : "s"} approved`],
+              ["Payroll this month", s.employerCost, `${s.staff} staff`],
+              ["Payroll this year", s.ytdCost, `${s.ytdMonths} month${s.ytdMonths === 1 ? "" : "s"} approved`],
             ].map(([label, value, sub]) => (
               <div key={label as string} className="rounded-md border p-3">
                 <div className="text-xs text-muted-foreground">{label as string}</div>
@@ -96,12 +93,6 @@ export function PayrollSummary() {
                 <div className="text-xs text-muted-foreground">{sub as string}</div>
               </div>
             ))}
-          </div>
-          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-            <span>PAYE {money(s.paye)}</span>
-            <span>NSSF {money(s.nssf)}</span>
-            <span>SHIF {money(s.shif)}</span>
-            <span>Housing levy {money(s.ahl)}</span>
           </div>
         </>
       )}
