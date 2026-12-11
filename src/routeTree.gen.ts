@@ -23,6 +23,7 @@ import { Route as AuthedCalendarRouteImport } from './routes/_authed/calendar'
 import { Route as AuthedChatRouteImport } from './routes/_authed/chat'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedDocumentsRouteImport } from './routes/_authed/documents'
+import { Route as AuthedExpensesRouteImport } from './routes/_authed/expenses'
 import { Route as AuthedFinancialBusinessManagementRouteImport } from './routes/_authed/financial-business-management'
 import { Route as AuthedHrRouteImport } from './routes/_authed/hr'
 import { Route as AuthedIctRouteImport } from './routes/_authed/ict'
@@ -114,6 +115,11 @@ const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
 const AuthedDocumentsRoute = AuthedDocumentsRouteImport.update({
   id: '/documents',
   path: '/documents',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedExpensesRoute = AuthedExpensesRouteImport.update({
+  id: '/expenses',
+  path: '/expenses',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedFinancialBusinessManagementRoute =
@@ -250,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/chat': typeof AuthedChatRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/documents': typeof AuthedDocumentsRoute
+  '/expenses': typeof AuthedExpensesRoute
   '/financial-business-management': typeof AuthedFinancialBusinessManagementRoute
   '/hr': typeof AuthedHrRouteWithChildren
   '/ict': typeof AuthedIctRoute
@@ -288,6 +295,7 @@ export interface FileRoutesByTo {
   '/chat': typeof AuthedChatRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/documents': typeof AuthedDocumentsRoute
+  '/expenses': typeof AuthedExpensesRoute
   '/financial-business-management': typeof AuthedFinancialBusinessManagementRoute
   '/hr': typeof AuthedHrRouteWithChildren
   '/ict': typeof AuthedIctRoute
@@ -328,6 +336,7 @@ export interface FileRoutesById {
   '/_authed/chat': typeof AuthedChatRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/documents': typeof AuthedDocumentsRoute
+  '/_authed/expenses': typeof AuthedExpensesRoute
   '/_authed/financial-business-management': typeof AuthedFinancialBusinessManagementRoute
   '/_authed/hr': typeof AuthedHrRouteWithChildren
   '/_authed/ict': typeof AuthedIctRoute
@@ -368,6 +377,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/dashboard'
     | '/documents'
+    | '/expenses'
     | '/financial-business-management'
     | '/hr'
     | '/ict'
@@ -406,6 +416,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/dashboard'
     | '/documents'
+    | '/expenses'
     | '/financial-business-management'
     | '/hr'
     | '/ict'
@@ -445,6 +456,7 @@ export interface FileRouteTypes {
     | '/_authed/chat'
     | '/_authed/dashboard'
     | '/_authed/documents'
+    | '/_authed/expenses'
     | '/_authed/financial-business-management'
     | '/_authed/hr'
     | '/_authed/ict'
@@ -577,6 +589,13 @@ declare module '@tanstack/react-router' {
       path: '/documents'
       fullPath: '/documents'
       preLoaderRoute: typeof AuthedDocumentsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/expenses': {
+      id: '/_authed/expenses'
+      path: '/expenses'
+      fullPath: '/expenses'
+      preLoaderRoute: typeof AuthedExpensesRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/financial-business-management': {
@@ -817,6 +836,7 @@ interface AuthedRouteChildren {
   AuthedChatRoute: typeof AuthedChatRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedDocumentsRoute: typeof AuthedDocumentsRoute
+  AuthedExpensesRoute: typeof AuthedExpensesRoute
   AuthedFinancialBusinessManagementRoute: typeof AuthedFinancialBusinessManagementRoute
   AuthedHrRoute: typeof AuthedHrRouteWithChildren
   AuthedIctRoute: typeof AuthedIctRoute
@@ -844,6 +864,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedChatRoute: AuthedChatRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedDocumentsRoute: AuthedDocumentsRoute,
+  AuthedExpensesRoute: AuthedExpensesRoute,
   AuthedFinancialBusinessManagementRoute:
     AuthedFinancialBusinessManagementRoute,
   AuthedHrRoute: AuthedHrRouteWithChildren,

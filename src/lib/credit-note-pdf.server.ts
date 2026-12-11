@@ -1,115 +1,125 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { LOGO_PNG_BASE64 } from "@/lib/invoice-logo.server";
 
-export type CreditNotePdfInput = {
-  creditNumber: string;
-  issueDate: string;
-  clientName: string;
-  invoiceNumber: string;
-  invoiceTotal: number;
+export type CreditNoteData = {
+  credit_number: string;
+  issue_date: string;
   amount: number;
-  currency: string;
-  reasonLabel: string;
   reason: string;
-  balance: number;
+  currency: string;
+  invoice_number: string;
+  invoice_total: number;
+  client: { company_name?: string | null; kra_pin?: string | null };
 };
 
-const FIRM = {
-  name: "GK Nahashon & Company",
-  tagline: "Certified Public Accountants of Kenya",
-  address: "Wema House, 2nd Floor, Suite 8, Limuru Road Ruaka.",
-  phones: "0715 008 008 | 0716 005 555 | 0719 68 68 68 | 0700 058 630",
-  web: "www.gknahashon.co.ke",
+const NAVY = rgb(0x41 / 255, 0x44 / 255, 0x9b / 255);
+const ORANGE = rgb(0xee / 255, 0x4b / 255, 0x23 / 255);
+const GREY = rgb(0.35, 0.38, 0.42);
+const INK = rgb(0.12, 0.16, 0.2);
+const clean = (s: unknown) =>
+  String(s ?? "")
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/[^\x20-\x7E\xA1-\xFF]/g, "?");
+const num = (n: unknown) =>
+  Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (d?: string | null) => {
+  const t = d ? new Date(d) : null;
+  return t && !isNaN(t.getTime())
+    ? t.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    : "-";
 };
 
-const fmt = (n: number, cur: string) =>
-  `${cur} ${Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-/** Standard fonts only support WinAnsi: replace anything else so a stray symbol can't break the PDF. */
-const safe = (s: string) =>
-  s.replace(/[–—]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, "?");
-
-function wrap(text: string, font: any, size: number, width: number) {
-  const out: string[] = [];
-  for (const para of safe(text).split("\n")) {
-    let line = "";
-    for (const w of para.split(/\s+/)) {
-      const t = line ? `${line} ${w}` : w;
-      if (font.widthOfTextAtSize(t, size) > width && line) {
-        out.push(line);
-        line = w;
-      } else line = t;
-    }
-    out.push(line);
-  }
-  return out;
-}
-
-export async function buildCreditNotePdf(d: CreditNotePdfInput): Promise<Uint8Array> {
+/** Credit note issued against one invoice, logo top left. */
+export async function buildCreditNotePdf(c: CreditNoteData): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  const page = pdf.addPage([595.28, 841.89]);
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const navy = rgb(0.07, 0.15, 0.3);
-  const grey = rgb(0.4, 0.4, 0.4);
-  const L = 50;
-  const R = 545;
-  let y = 790;
-  const text = (t: string, x: number, yy: number, size = 10, f = font, color = rgb(0, 0, 0)) =>
-    page.drawText(safe(t), { x, y: yy, size, font: f, color });
-  const right = (t: string, yy: number, size = 10, f = font) =>
-    text(t, R - f.widthOfTextAtSize(safe(t), size), yy, size, f);
+  const logo = await pdf.embedPng(Buffer.from(LOGO_PNG_BASE64, "base64"));
+  const W = 595.28;
+  const H = 841.89;
+  const M = 44;
+  const page = pdf.addPage([W, H]);
+  let y = H - M;
+  const text = (t: string, x: number, yy: number, size = 10, f = font, color = INK) =>
+    page.drawText(clean(t), { x, y: yy, size, font: f, color });
+  const right = (t: string, xr: number, yy: number, size = 10, f = font, color = INK) =>
+    text(t, xr - f.widthOfTextAtSize(clean(t), size), yy, size, f, color);
 
-  text(FIRM.name, L, y, 16, bold, navy);
-  text(FIRM.tagline, L, y - 14, 9, font, grey);
-  text(FIRM.address, L, y - 26, 9, font, grey);
-  text(`Tel: ${FIRM.phones}`, L, y - 38, 9, font, grey);
-  text(FIRM.web, L, y - 50, 9, font, grey);
-  right("CREDIT NOTE", y, 20, bold);
-  right(d.creditNumber, y - 20, 11, bold);
-  right(`Date: ${d.issueDate}`, y - 34, 10);
-
-  y -= 90;
-  page.drawLine({ start: { x: L, y }, end: { x: R, y }, thickness: 1, color: navy });
-  y -= 24;
-  text("Credited to", L, y, 9, font, grey);
-  text(d.clientName, L, y - 14, 12, bold);
-  text("Against invoice", 330, y, 9, font, grey);
-  text(d.invoiceNumber, 330, y - 14, 12, bold);
-
-  y -= 56;
-  page.drawRectangle({ x: L, y: y - 6, width: R - L, height: 22, color: rgb(0.93, 0.95, 0.98) });
-  text("Description", L + 8, y, 10, bold);
-  right("Amount", y, 10, bold);
-  y -= 24;
-  const lines = wrap(`${d.reasonLabel}: ${d.reason}`, font, 10, 370);
-  for (const l of lines) {
-    text(l, L + 8, y, 10);
-    y -= 14;
-  }
-  right(`-${fmt(d.amount, d.currency)}`, y + 14 * lines.length, 10, bold);
-  y -= 8;
-  page.drawLine({ start: { x: L, y }, end: { x: R, y }, thickness: 0.5, color: grey });
-
+  const lh = 64;
+  const lw = (logo.width / logo.height) * lh;
+  page.drawImage(logo, { x: M, y: y - lh, width: lw, height: lh });
+  text("G.K Nahashon & Company", M + lw + 12, y - 22, 15, bold, NAVY);
+  text("Certified Public Accountants of Kenya", M + lw + 12, y - 37, 9, font, GREY);
+  text("Wema House, 2nd Floor, Suite 8, Limuru Road Ruaka", M + lw + 12, y - 49, 9, font, GREY);
+  text("www.gknahashon.co.ke", M + lw + 12, y - 61, 9, font, GREY);
+  right("CREDIT NOTE", W - M, y - 24, 20, bold);
+  right(c.credit_number, W - M, y - 42, 11, bold, NAVY);
+  right(`Date: ${fmt(c.issue_date)}`, W - M, y - 56, 10, font);
+  y -= lh + 14;
+  page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 2, color: ORANGE });
   y -= 26;
-  const row = (label: string, value: string, strong = false) => {
-    text(label, 330, y, 10, strong ? bold : font);
-    right(value, y, 10, strong ? bold : font);
-    y -= 18;
-  };
-  row("Invoice total", fmt(d.invoiceTotal, d.currency));
-  row("This credit note", `-${fmt(d.amount, d.currency)}`);
-  row("Balance due on invoice", fmt(d.balance, d.currency), true);
+  text("CREDITED TO", M, y, 8, bold, GREY);
+  y -= 14;
+  text(c.client.company_name ?? "", M, y, 12, bold);
+  if (c.client.kra_pin) text(`KRA PIN: ${c.client.kra_pin}`, M, y - 13, 9, font, GREY);
+  y -= 50;
 
-  y -= 30;
-  const note = wrap(
-    "This credit note reduces the amount you owe on the invoice named above. It is a record of the adjustment and is not a request for payment.",
-    font,
-    9,
-    R - L,
-  );
-  for (const l of note) {
-    text(l, L, y, 9, font, grey);
+  const cur = clean(c.currency);
+  page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 22, color: NAVY });
+  const w = rgb(1, 1, 1);
+  text("Description", M + 8, y + 1, 9, bold, w);
+  right(`Amount (${cur})`, W - M - 8, y + 1, 9, bold, w);
+  y -= 28;
+  text(`Credit against invoice ${c.invoice_number}`, M + 8, y, 10, bold);
+  right(num(c.amount), W - M - 8, y, 10, bold);
+  y -= 15;
+  // Wrap the reason over a few lines.
+  const words = clean(`Reason: ${c.reason}`).split(/\s+/);
+  let line = "";
+  const maxW = W - 2 * M - 120;
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (font.widthOfTextAtSize(next, 9) > maxW && line) {
+      text(line, M + 8, y, 9, font, GREY);
+      y -= 12;
+      line = word;
+    } else line = next;
+  }
+  if (line) {
+    text(line, M + 8, y, 9, font, GREY);
     y -= 12;
   }
+  y -= 14;
+  page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.5, color: rgb(0.88, 0.9, 0.92) });
+  y -= 24;
+  page.drawRectangle({ x: W - M - 226, y: y - 8, width: 226, height: 26, color: rgb(0.95, 0.96, 0.98) });
+  text("Total credited", W - M - 220, y, 11, bold, NAVY);
+  right(`${cur} ${num(c.amount)}`, W - M - 8, y, 12, bold, NAVY);
+  y -= 34;
+  text(
+    `This credit reduces what you owe on invoice ${c.invoice_number} (invoice total ${cur} ${num(c.invoice_total)}).`,
+    M,
+    y,
+    9,
+    font,
+    GREY,
+  );
+
+  p0(pdf, font, bold, M);
   return pdf.save();
+}
+
+function p0(pdf: PDFDocument, font: any, bold: any, M: number) {
+  pdf.getPages().forEach((p) => {
+    p.drawText("AUDIT | TAX | ACCOUNTING | CONSULTING | ICT", { x: M, y: 28, size: 8, font: bold, color: NAVY });
+    p.drawText("Tel: 0715 008 008 | 0716 005 555 | 0719 68 68 68 | 0700 058 630", {
+      x: M,
+      y: 17,
+      size: 8,
+      font,
+      color: GREY,
+    });
+  });
 }

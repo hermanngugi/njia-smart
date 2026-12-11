@@ -33,7 +33,7 @@ type Draft = {
   cc: string[];
   subject: string;
   body: string;
-  related_type?: "payment" | "invoice" | null;
+  related_type?: "payment" | "invoice" | "credit_note" | null;
   related_id?: string | null;
 };
 
@@ -188,7 +188,9 @@ export function ClientMessages({
     load();
   }, [load]);
 
-  const RECORD_BASED: Kind[] = ["receipt", "invoice", "credit_note", "progress_report"];
+  const RECORD_BASED: Kind[] = ["receipt", "invoice", "reminder", "statement", "credit_note", "progress_report"];
+  // Filled from live data with no single record behind them.
+  const AUTO_FILLED: Kind[] = ["progress_report", "statement"];
 
   /** Receipts, invoices and progress reports are filled from the real payment, invoice or open work. */
   const filled = async (kind: Kind, ref: string | undefined, to: string[]) => {
@@ -196,6 +198,7 @@ export function ClientMessages({
       data: {
         client_id: clientId,
         kind: kind as "receipt" | "invoice" | "credit_note" | "progress_report",
+        kind: kind as "receipt" | "invoice" | "progress_report" | "reminder" | "statement" | "credit_note",
         ref,
         greet: greetingName(to),
         client_name: clientName,
@@ -233,15 +236,15 @@ export function ClientMessages({
 
   const changeKind = async (kind: Kind) => {
     if (!draft || kind === draft.kind) return;
-    if (draft.related_id && RECORD_BASED.includes(draft.kind) && draft.kind !== "progress_report")
+    if (draft.related_id && RECORD_BASED.includes(draft.kind) && !AUTO_FILLED.includes(draft.kind))
       return toast.error("Open a new message to change a receipt or invoice.");
     const name = greetingName(draft.to);
     const before = plainTemplate(draft.kind, name, clientName);
     const untouched =
-      !draft.id && (draft.kind === "progress_report" || (draft.body === before.body && draft.subject === before.subject));
+      !draft.id && (AUTO_FILLED.includes(draft.kind) || (draft.body === before.body && draft.subject === before.subject));
     if (!untouched) return setDraft({ ...draft, kind });
     try {
-      const content = kind === "progress_report" ? await filled(kind, undefined, draft.to) : plainTemplate(kind, name, clientName);
+      const content = AUTO_FILLED.includes(kind) ? await filled(kind, undefined, draft.to) : plainTemplate(kind, name, clientName);
       setDraft({ ...draft, kind, related_type: null, related_id: null, ...content });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not prepare the message");
@@ -302,7 +305,10 @@ export function ClientMessages({
       cc: m.cc_addresses ?? [],
       subject: m.subject ?? "",
       body: m.body ?? "",
-      related_type: m.related_type === "payment" || m.related_type === "invoice" ? m.related_type : null,
+      related_type:
+        m.related_type === "payment" || m.related_type === "invoice" || m.related_type === "credit_note"
+          ? m.related_type
+          : null,
       related_id: m.related_id ?? null,
     });
 
@@ -321,7 +327,7 @@ export function ClientMessages({
   const history = messages.filter((m) => m.status !== "draft");
   // Receipt / invoice only appear when the draft is one (they start from a payment or invoice).
   const kinds = (Object.keys(KIND_LABELS) as Kind[]).filter((k) =>
-    k === "receipt" || k === "invoice" || k === "credit_note" ? draft?.kind === k : allowed.includes(k),
+    k === "receipt" || k === "invoice" || k === "reminder" || k === "credit_note" ? draft?.kind === k : allowed.includes(k),
   );
   const blanks = draft ? findBlanks(draft.subject, draft.body) : [];
 

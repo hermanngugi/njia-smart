@@ -396,7 +396,122 @@ async function pushPayment(ctx: Ctx, row: Json): Promise<string | null> {
   return res.Payment.Id;
 }
 
-/** The QuickBooks vendor for a supplier, created on first use. */
+// ---- Expenses and petty cash top-ups --------------------------------------------------
+
+const FUND_ACCOUNTS: Record<string, { name: string; subtype: string }> = {
+  petty_cash: { name: "Petty Cash", subtype: "CashOnHand" },
+  mpesa: { name: "M-Pesa", subtype: "CashOnHand" },
+  cash: { name: "Cash on hand", subtype: "CashOnHand" },
+};
+
+/** Find an account by name (any type), or create it. */
+async function namedAccountId(
+  ctx: Ctx,
+  name: string,
+  create: { AccountType: string; AccountSubType?: string },
+): Promise<string> {
+  const key = `acct:${name}`;
+  if (ctx.accounts.has(key)) return ctx.accounts.get(key)!;
+  let acct = await queryOne(ctx.conn, "Account", `Name = '${q(name)}'`);
+  if (!acct) {
+    acct = (await api(ctx.conn, "POST", "account", { Name: name, ...create })).Account;
+  }
+  if (!acct?.Id) throw new Error(`Could not find or create the "${name}" account in QuickBooks.`);
+  ctx.accounts.set(key, acct.Id);
+  return acct.Id;
+}
+
+/** The QuickBooks account money was paid from: petty cash, M-Pesa, cash, or the firm's bank. */
+async function fundingAccountId(ctx: Ctx, paidFrom: string): Promise<string> {
+  const fixed = FUND_ACCOUNTS[paidFrom];
+  if (fixed)
+    return namedAccountId(ctx, fixed.name, {
+      AccountType: "Bank",
+      AccountSubType: fixed.subtype,
+    });
+  if (ctx.accounts.has("bank")) return ctx.accounts.get("bank")!;
+  const own = new Set(Object.values(FUND_ACCOUNTS).map((a) => a.name));
+  const body = await api(
+    ctx.conn,
+    "GET",
+    `query?query=${encodeURIComponent("select * from Account where AccountType = 'Bank' and Active = true maxresults 50")}`,
+  );
+  const banks: Json[] = body.QueryResponse?.Account ?? [];
+  const bank = banks.find((a) => !own.has(a.Name));
+  const id =
+    bank?.Id ??
+    (await namedAccountId(ctx, "Bank Account", {
+      AccountType: "Bank",
+      AccountSubType: "Checking",
+    }));
+  ctx.accounts.set("bank", id);
+  return id;
+}
+
+async function pushExpense(ctx: Ctx, row: Json): Promise<string | null> {
+  const existing = row.realm_id === ctx.realm ? row.qbo_id : null;
+  if (row.action === "delete" || existing) return existing; // approved expenses are locked
+  const { data: x } = await db
+    .from("office_expenses")
+    .select("*")
+    .eq("id", row.local_id)
+    .maybeSingle();
+  if (!x || x.status !== "approved") return null;
+  const amount = money(x.amount);
+  const body: Json = {
+    PaymentType: "Cash",
+    AccountRef: { value: await fundingAccountId(ctx, x.paid_from) },
+    TxnDate: x.expense_date ?? undefined,
+    PrivateNote: [
+      x.supplier ? `Supplier: ${x.supplier}` : null,
+      x.reference ? `Ref: ${x.reference}` : null,
+      `Njia Smart expense ${x.id}`,
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 4000),
+    Line: [
+      {
+        DetailType: "AccountBasedExpenseLineDetail",
+        Amount: amount,
+        Description: String(x.description ?? "").slice(0, 4000),
+        AccountBasedExpenseLineDetail: {
+          AccountRef: {
+            value: await namedAccountId(ctx, qbName(x.category || "Other"), {
+              AccountType: "Expense",
+            }),
+          },
+        },
+      },
+    ],
+  };
+  const res = await api(ctx.conn, "POST", `purchase?requestid=${requestId(ctx, row)}`, body);
+  return res.Purchase.Id;
+}
+
+/** A petty cash top-up is money moving from the bank into the Petty Cash account. */
+async function pushTopup(ctx: Ctx, row: Json): Promise<string | null> {
+  const existing = row.realm_id === ctx.realm ? row.qbo_id : null;
+  if (row.action === "delete" || existing) return existing;
+  const { data: t } = await db
+    .from("petty_cash_topups")
+    .select("*")
+    .eq("id", row.local_id)
+    .maybeSingle();
+  if (!t || t.status !== "approved") return null;
+  const res = await api(ctx.conn, "POST", `transfer?requestid=${requestId(ctx, row)}`, {
+    FromAccountRef: { value: await fundingAccountId(ctx, "bank") },
+    ToAccountRef: { value: await fundingAccountId(ctx, "petty_cash") },
+    Amount: money(t.amount),
+    TxnDate: t.topup_date ?? undefined,
+    PrivateNote: [t.source ? `From: ${t.source}` : null, t.notes, `Njia Smart top-up ${t.id}`]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 4000),
+  });
+  return res.Transfer.Id;
+}
+
 async function vendorId(ctx: Ctx, supplierId: string): Promise<string> {
   const { data: link } = await db
     .from("qbo_vendor_links")
@@ -666,6 +781,13 @@ async function pushCreditNote(ctx: Ctx, row: Json): Promise<{ id: string; extra:
  * removed invoices. Bills go before their payments in the same way. Safe to call often and
  * from several places; each row is claimed first.
  */
+
+/**
+ * Send everything waiting in the queue. Order matters: removed payments first (QuickBooks
+ * won't delete an invoice that still has a payment), then invoices, then payments, then
+ * removed invoices. Bills go before their payments in the same way. Safe to call often and
+ * from several places; each row is claimed first.
+ */
 export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: number } = {}) {
   const { connection } = await getCompanyConnection();
   if (!connection || connection.status !== "connected" || !connection.external_account_id)
@@ -683,7 +805,7 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
     .from("qbo_sync_queue")
     .select("*")
     .in("status", statuses)
-    .in("local_type", ["invoice", "payment", "bill", "bill_payment", "credit_note"])
+    .in("local_type", ["invoice", "payment", "expense", "topup", "bill", "bill_payment", "credit_note"])
     .order("dirty_at")
     .limit(opts.limit ?? 100);
   const stale = Date.now() - 5 * 60_000; // a push that crashed mid-way leaves rows "processing"
@@ -724,6 +846,8 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
       let qboId: string | null;
       if (row.local_type === "invoice") qboId = await pushInvoice(ctx, row);
       else if (row.local_type === "payment") qboId = await pushPayment(ctx, row);
+      else if (row.local_type === "expense") qboId = await pushExpense(ctx, row);
+      else if (row.local_type === "topup") qboId = await pushTopup(ctx, row);
       else if (row.local_type === "bill") qboId = await pushBill(ctx, row);
       else if (row.local_type === "bill_payment") qboId = await pushBillPayment(ctx, row);
       else {
@@ -804,10 +928,14 @@ export async function queueExistingRecords() {
   const { data: bills } = await db.from("supplier_bills").select("id");
   const { data: billPays } = await db.from("supplier_bill_payments").select("id");
   const { data: credits } = await db.from("credit_notes").select("id");
+  const { data: exps } = await db.from("office_expenses").select("id").eq("status", "approved");
+  const { data: tops } = await db.from("petty_cash_topups").select("id").eq("status", "approved");
   const now = new Date().toISOString();
   const rows = [
     ...(invs ?? []).map((r: Json) => ({ local_type: "invoice", local_id: r.id })),
     ...(pays ?? []).map((r: Json) => ({ local_type: "payment", local_id: r.id })),
+    ...(exps ?? []).map((r: Json) => ({ local_type: "expense", local_id: r.id })),
+    ...(tops ?? []).map((r: Json) => ({ local_type: "topup", local_id: r.id })),
     ...(bills ?? []).map((r: Json) => ({ local_type: "bill", local_id: r.id })),
     ...(billPays ?? []).map((r: Json) => ({ local_type: "bill_payment", local_id: r.id })),
     ...(credits ?? []).map((r: Json) => ({ local_type: "credit_note", local_id: r.id })),

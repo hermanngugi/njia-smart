@@ -231,7 +231,7 @@ for (const role of Object.keys(ROLE_ACCESS) as AppRole[]) {
     role === "admin" || role === "director" || role === "ict_officer" ? "full" : "assigned";
 }
 
-// Accounts (financial records): Director and Admin have full rights and see
+// Accounts (financial records): Director, Admin and Accountant have full rights and see
 // the whole book (balances, total collected, every invoice). Internal Admin
 // has no access to this module at all. Every other role is "assigned": they
 // only see the invoices raised on clients assigned to them, can record/
@@ -240,7 +240,7 @@ for (const role of Object.keys(ROLE_ACCESS) as AppRole[]) {
 // policies (migration 20261002090000_accounts_own_invoices_only.sql).
 for (const role of Object.keys(ROLE_ACCESS) as AppRole[]) {
   ROLE_ACCESS[role].accounts =
-    role === "director" || role === "admin"
+    role === "director" || role === "admin" || role === "accountant"
       ? "full"
       : role === "internal_admin"
         ? "none"

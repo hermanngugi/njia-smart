@@ -12,6 +12,8 @@ export const MESSAGE_KINDS = [
   "onboarding",
   "invoice",
   "receipt",
+  "reminder",
+  "statement",
   "credit_note",
 ] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
@@ -23,6 +25,8 @@ export const KIND_LABELS: Record<MessageKind, string> = {
   onboarding: "Onboarding / formalities",
   invoice: "Invoice",
   receipt: "Receipt",
+  reminder: "Payment reminder",
+  statement: "Statement of account",
   credit_note: "Credit note",
 };
 
@@ -35,6 +39,8 @@ export const LANE_BY_KIND: Record<MessageKind, Lane> = {
   onboarding: "admin",
   invoice: "accounts",
   receipt: "accounts",
+  reminder: "accounts",
+  statement: "accounts",
   credit_note: "accounts",
 };
 export const LANE_LABEL: Record<Lane, string> = {
@@ -48,6 +54,8 @@ export const RECORD_KINDS: Partial<Record<MessageKind, "payment" | "invoice" | "
   receipt: "payment",
   credit_note: "credit_note",
   invoice: "invoice",
+  reminder: "invoice",
+  credit_note: "credit_note",
 };
 
 const ACCOUNTS_ROLES: AppRole[] = ["director", "admin", "accountant", "accounts_assistant"];
@@ -71,7 +79,7 @@ export function allowedKinds(roles: AppRole[]): MessageKind[] {
   if (generalOnly) return ["general"];
   const out: MessageKind[] = ["general", "document_request", "progress_report"];
   if (has(ONBOARDING_ROLES)) out.push("onboarding");
-  if (has(ACCOUNTS_ROLES)) out.push("invoice", "receipt", "credit_note");
+  if (has(ACCOUNTS_ROLES)) out.push("invoice", "receipt", "reminder", "statement", "credit_note");
   return MESSAGE_KINDS.filter((k) => out.includes(k));
 }
 
@@ -176,6 +184,63 @@ export function invoiceTemplate(p: {
   return {
     subject: `Invoice ${p.invoiceNumber} – ${p.clientName}`,
     body: `${hi(p.greet)}Please find the details of invoice ${p.invoiceNumber} issued on ${dateText(p.issueDate)}.\n\n${items || "- Professional services"}\n\nTotal: ${money(p.total, p.currency)}\n${p.paid > 0 ? `Paid so far: ${money(p.paid, p.currency)}\n` : ""}Amount due: ${money(balance, p.currency)}\nDue date: ${dateText(p.dueDate)}\n\nKindly make payment by the due date and reply to this email with the payment reference.${bye}`,
+  };
+}
+
+export function reminderTemplate(p: {
+  greet: string;
+  clientName: string;
+  invoiceNumber: string;
+  dueDate: string;
+  balance: number;
+  currency: string;
+  daysOverdue: number;
+}): Draft {
+  const late = p.daysOverdue > 0;
+  return {
+    subject: `${late ? "Payment reminder" : "Friendly reminder"} – invoice ${p.invoiceNumber}`,
+    body: `${hi(p.greet)}${
+      late
+        ? `This is a reminder that invoice ${p.invoiceNumber} was due on ${dateText(p.dueDate)} and is now ${p.daysOverdue} day${p.daysOverdue === 1 ? "" : "s"} overdue.`
+        : `This is a friendly reminder that invoice ${p.invoiceNumber} falls due on ${dateText(p.dueDate)}.`
+    }\n\nAmount outstanding: ${money(p.balance, p.currency)}\n\nThe invoice is attached. If you have already paid, please send us the payment reference so we can update our records. Otherwise, kindly arrange payment at your earliest convenience.${bye}`,
+  };
+}
+
+export function creditNoteTemplate(p: {
+  greet: string;
+  clientName: string;
+  creditNumber: string;
+  invoiceNumber: string;
+  amount: number;
+  currency: string;
+  reason: string;
+  balanceAfter: number;
+}): Draft {
+  return {
+    subject: `Credit note ${p.creditNumber} – invoice ${p.invoiceNumber}`,
+    body: `${hi(p.greet)}We have issued credit note ${p.creditNumber} for ${money(p.amount, p.currency)} against invoice ${p.invoiceNumber}.\n\nReason: ${p.reason}\n\n${
+      p.balanceAfter > 0.005
+        ? `The amount now outstanding on invoice ${p.invoiceNumber} is ${money(p.balanceAfter, p.currency)}.`
+        : `Invoice ${p.invoiceNumber} has nothing further to pay.`
+    }\n\nThe credit note is attached for your records. Please reply if anything looks different from your records.${bye}`,
+  };
+}
+
+export function statementTemplate(p: {
+  greet: string;
+  clientName: string;
+  asOf: string;
+  currency: string;
+  total: number;
+  lines: { number: string; due: string; balance: number }[];
+}): Draft {
+  const rows = p.lines
+    .map((l) => `- ${l.number} (due ${dateText(l.due)}): ${money(l.balance, p.currency)}`)
+    .join("\n");
+  return {
+    subject: `Statement of account – ${p.clientName}`,
+    body: `${hi(p.greet)}Please find attached your statement of account as at ${dateText(p.asOf)}.\n\nOutstanding invoices:\n\n${rows}\n\nTotal outstanding: ${money(p.total, p.currency)}\n\nIf anything on the statement looks different from your records, reply to this email and we will reconcile it with you.${bye}`,
   };
 }
 

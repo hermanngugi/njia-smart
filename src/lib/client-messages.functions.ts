@@ -3,6 +3,9 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getRequest } from "@tanstack/react-start/server";
+import { buildInvoicePdf } from "@/lib/invoice-pdf.server";
+import { buildStatementPdf } from "@/lib/statement-pdf.server";
+import { buildCreditNotePdf } from "@/lib/credit-note-pdf.server";
 import type { AppRole } from "@/lib/auth";
 import { buildCreditNotePdf } from "@/lib/credit-note-pdf.server";
 import {
@@ -14,6 +17,9 @@ import {
   findBlanks,
   creditNoteTemplate,
   invoiceTemplate,
+  reminderTemplate,
+  statementTemplate,
+  creditNoteTemplate,
   progressTemplate,
   receiptTemplate,
   type MessageKind,
@@ -43,7 +49,7 @@ const draftInput = z.object({
   subject: z.string().max(200),
   body: z.string().max(20000),
   related_type: z
-    .enum(["payment", "invoice", "credit_note", "tax_return", "engagement", "advisory_project"])
+    .enum(["payment", "invoice", "tax_return", "engagement", "advisory_project", "credit_note"])
     .nullish(),
   related_id: z.string().uuid().nullish(),
 });
@@ -340,6 +346,36 @@ export const deleteClientMessageDraft = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Every unpaid, issued invoice for a client, oldest first. */
+async function loadStatement(clientId: string) {
+  const [{ data: client }, { data: invs }] = await Promise.all([
+    db.from("clients").select("company_name,kra_pin,email").eq("id", clientId).maybeSingle(),
+    db
+      .from("invoices")
+      .select("id,invoice_number,issue_date,due_date,total,amount_paid,currency")
+      .eq("client_id", clientId)
+      .neq("status", "draft")
+      .order("issue_date"),
+  ]);
+  const todayMs = Date.now();
+  const lines = (invs ?? [])
+    .filter((i: any) => Number(i.total || 0) - Number(i.amount_paid || 0) > 0.005)
+    .map((i: any) => ({
+      number: i.invoice_number as string,
+      issued: i.issue_date as string,
+      due: i.due_date as string,
+      total: Number(i.total || 0),
+      paid: Number(i.amount_paid || 0),
+      daysOverdue: Math.max(0, Math.floor((todayMs - Date.parse(i.due_date)) / 86400000)),
+    }));
+  return {
+    client: client ?? {},
+    asOf: new Date().toISOString().slice(0, 10),
+    currency: (invs?.[0]?.currency as string) || "KES",
+    lines,
+  };
+}
+
 export const sendClientMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
@@ -406,7 +442,84 @@ export const sendClientMessage = createServerFn({ method: "POST" })
 
     let providerId: string | null = null;
     let failure: string | null = null;
+    // Statements carry a PDF of everything the client still owes.
+    if (draft.kind === "statement") {
+      try {
+        const st = await loadStatement(draft.client_id);
+        if (!st.lines.length) throw new Error("this client has nothing outstanding");
+        const bytes = await buildStatementPdf(st);
+        payload.attachments = [
+          {
+            filename: `Statement ${new Date().toISOString().slice(0, 10)}.pdf`,
+            content: Buffer.from(bytes).toString("base64"),
+          },
+        ];
+      } catch (e) {
+        failure = `Could not attach the statement PDF (${e instanceof Error ? e.message : "error"})`;
+      }
+    }
+    // Credit note emails carry the credit note as a PDF.
+    if (draft.related_type === "credit_note" && draft.related_id) {
+      try {
+        const { data: cn } = await db
+          .from("credit_notes")
+          .select("*, invoices(invoice_number,total,currency), clients(company_name,kra_pin)")
+          .eq("id", draft.related_id)
+          .maybeSingle();
+        if (!cn) throw new Error("credit note not found");
+        const bytes = await buildCreditNotePdf({
+          credit_number: cn.credit_number,
+          issue_date: cn.issue_date,
+          amount: Number(cn.amount),
+          reason: cn.reason,
+          currency: cn.invoices?.currency || "KES",
+          invoice_number: cn.invoices?.invoice_number ?? "",
+          invoice_total: Number(cn.invoices?.total || 0),
+          client: cn.clients ?? {},
+        });
+        payload.attachments = [
+          {
+            filename: `Credit note ${String(cn.credit_number).replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`,
+            content: Buffer.from(bytes).toString("base64"),
+          },
+        ];
+      } catch (e) {
+        failure = `Could not attach the credit note PDF (${e instanceof Error ? e.message : "error"})`;
+      }
+    }
+    // Invoice emails always carry the invoice itself as a PDF.
+    if (draft.related_type === "invoice" && draft.related_id) {
+      try {
+        const [{ data: inv }, { data: items }] = await Promise.all([
+          db
+            .from("invoices")
+            .select("*, clients(company_name,kra_pin,email,phone)")
+            .eq("id", draft.related_id)
+            .maybeSingle(),
+          db
+            .from("invoice_items")
+            .select("description,quantity,unit_price,amount")
+            .eq("invoice_id", draft.related_id)
+            .order("sort_order"),
+        ]);
+        if (!inv) throw new Error("invoice not found");
+        const bytes = await buildInvoicePdf({
+          ...inv,
+          client: inv.clients ?? {},
+          items: items ?? [],
+        });
+        payload.attachments = [
+          {
+            filename: `Invoice ${String(inv.invoice_number).replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`,
+            content: Buffer.from(bytes).toString("base64"),
+          },
+        ];
+      } catch (e) {
+        failure = `Could not attach the invoice PDF (${e instanceof Error ? e.message : "error"})`;
+      }
+    }
     try {
+      if (failure) throw new Error(failure);
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -448,7 +561,7 @@ export const getMessagePrefill = createServerFn({ method: "GET" })
     z
       .object({
         client_id: z.string().uuid(),
-        kind: z.enum(["receipt", "invoice", "credit_note", "progress_report"]),
+        kind: z.enum(["receipt", "invoice", "progress_report", "reminder", "statement", "credit_note"]),
         ref: z.string().uuid().optional(),
         greet: z.string().max(200),
         client_name: z.string().max(200),
@@ -529,6 +642,67 @@ export const getMessagePrefill = createServerFn({ method: "GET" })
         }),
         related_type: "invoice" as const,
         related_id: inv.id as string,
+      };
+    }
+    if (data.kind === "reminder") {
+      if (!data.ref) throw new Error("No invoice selected.");
+      const [i, pays] = await Promise.all([
+        sb.from("invoices").select("*").eq("id", data.ref).maybeSingle(),
+        sb.from("payments").select("amount").eq("invoice_id", data.ref),
+      ]);
+      const inv = i.data;
+      if (!inv || inv.client_id !== data.client_id) throw new Error("Invoice not found.");
+      const paid = (pays.data ?? []).reduce((a: number, r: any) => a + Number(r.amount || 0), 0);
+      const balance = Number(inv.total || 0) - paid;
+      if (balance <= 0.005) throw new Error("This invoice is already fully paid.");
+      return {
+        ...reminderTemplate({
+          ...base,
+          invoiceNumber: inv.invoice_number,
+          dueDate: inv.due_date,
+          balance,
+          currency: inv.currency || "KES",
+          daysOverdue: Math.max(0, Math.floor((Date.now() - Date.parse(inv.due_date)) / 86400000)),
+        }),
+        related_type: "invoice" as const,
+        related_id: inv.id as string,
+      };
+    }
+    if (data.kind === "credit_note") {
+      if (!data.ref) throw new Error("No credit note selected.");
+      const { data: cn } = await sb.from("credit_notes").select("*").eq("id", data.ref).maybeSingle();
+      if (!cn || cn.client_id !== data.client_id) throw new Error("Credit note not found.");
+      const { data: inv } = await sb.from("invoices").select("invoice_number,total,amount_paid,credited,currency").eq("id", cn.invoice_id).maybeSingle();
+      if (!inv) throw new Error("Invoice not found.");
+      return {
+        ...creditNoteTemplate({
+          ...base,
+          creditNumber: cn.credit_number,
+          invoiceNumber: inv.invoice_number,
+          amount: Number(cn.amount),
+          currency: inv.currency || "KES",
+          reason: cn.reason,
+          balanceAfter: Number(inv.total || 0) - Number(inv.amount_paid || 0) - Number(inv.credited || 0),
+        }),
+        related_type: "credit_note" as const,
+        related_id: cn.id as string,
+      };
+    }
+    if (data.kind === "statement") {
+      const { data: c } = await sb.from("clients").select("id").eq("id", data.client_id).maybeSingle();
+      if (!c) throw new Error("You don't have access to this client.");
+      const st = await loadStatement(data.client_id);
+      if (!st.lines.length) throw new Error("This client has nothing outstanding to put on a statement.");
+      return {
+        ...statementTemplate({
+          ...base,
+          asOf: st.asOf,
+          currency: st.currency,
+          total: st.lines.reduce((a: number, l: any) => a + (l.total - l.paid), 0),
+          lines: st.lines.map((l: any) => ({ number: l.number, due: l.due, balance: l.total - l.paid })),
+        }),
+        related_type: null,
+        related_id: null,
       };
     }
     // progress report: open work for this client

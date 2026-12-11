@@ -1,9 +1,20 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { openStoredFile } from "@/lib/client-files";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, Trash2, Printer, Save, Paperclip, FileText, Mail } from "lucide-react";
+import {
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Printer,
+  Save,
+  Paperclip,
+  FileText,
+  Mail,
+  Send,
+  Bell,
+} from "lucide-react";
 import { formatDate, formatDateTime, STATUS_COLORS } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { allowedKinds } from "@/lib/client-email-rules";
@@ -48,8 +59,9 @@ function InvoiceDetail() {
   // Director/Admin have full rights. Everyone else can view their own invoice and
   // record payments on it, but not edit the invoice or see the client's whole balance.
   const { isAdmin, roles } = useAuth();
+  const navigate = useNavigate();
   const canEmail = allowedKinds(roles).includes("receipt");
-  const restricted = !isAdmin;
+  const restricted = !(isAdmin || roles.includes("accountant"));
   const [inv, setInv] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
@@ -261,6 +273,43 @@ function InvoiceDetail() {
           <ArrowLeft className="h-4 w-4" /> Back to invoices
         </Link>
         <div className="flex gap-2">
+          {!restricted && inv.status === "draft" && (
+            <button
+              onClick={async () => {
+                if (Number(inv.total || 0) <= 0)
+                  return toast.error("Add at least one item before sending.");
+                const { error } = await supabase
+                  .from("invoices")
+                  .update({ status: "sent" })
+                  .eq("id", id);
+                if (error) return toast.error(error.message);
+                toast.success("Invoice marked as sent. It is going to QuickBooks.");
+                if (canEmail && inv.client_id)
+                  navigate({
+                    to: "/clients/$id",
+                    params: { id: inv.client_id },
+                    search: { tab: "Messages", compose: "invoice", ref: inv.id },
+                  });
+                else load();
+              }}
+              className="inline-flex items-center gap-2 px-3 h-9 rounded-md bg-primary text-primary-foreground text-sm font-medium"
+            >
+              <Send className="h-4 w-4" /> Send invoice
+            </button>
+          )}
+          {canEmail &&
+            inv.client_id &&
+            inv.status !== "draft" &&
+            Number(inv.total || 0) - Number(inv.amount_paid || 0) > 0.005 && (
+              <Link
+                to="/clients/$id"
+                params={{ id: inv.client_id }}
+                search={{ tab: "Messages", compose: "reminder", ref: inv.id }}
+                className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm"
+              >
+                <Bell className="h-4 w-4" /> Send reminder
+              </Link>
+            )}
           {canEmail && inv.client_id && (
             <Link
               to="/clients/$id"
@@ -308,12 +357,15 @@ function InvoiceDetail() {
       {/* Printable invoice */}
       <div className="rounded-lg border bg-card p-6 print:border-0 print:shadow-none">
         <div className="flex items-start justify-between mb-6">
-          <div>
-            <div className="text-xl font-bold">G.K Nahashon & Company</div>
-            <div className="text-xs text-muted-foreground">
-              Certified Public Accountants, Auditors, Tax & Advisory
+          <div className="flex items-start gap-3">
+            <img src="/email-logo.png" alt="GK Nahashon & Company" className="h-14 w-auto" />
+            <div>
+              <div className="text-xl font-bold">G.K Nahashon & Company</div>
+              <div className="text-xs text-muted-foreground">
+                Certified Public Accountants, Auditors, Tax & Advisory
+              </div>
+              <div className="text-xs text-muted-foreground">Nairobi, Kenya</div>
             </div>
-            <div className="text-xs text-muted-foreground">Nairobi, Kenya</div>
           </div>
           <div className="text-right">
             <div className="text-2xl font-bold text-primary">INVOICE</div>
@@ -825,15 +877,17 @@ function InvoiceDetail() {
                         <span className="text-muted-foreground"> — {c.reason}</span>
                       </td>
                       <td className="p-2 text-right text-purple-700">-{money(c.amount)}</td>
-                      <td className="p-2 text-right print:hidden">
-                        <Link
-                          to="/clients/$id"
-                          params={{ id: inv.client_id }}
-                          search={{ tab: "Messages", compose: "credit_note", ref: c.id } as any}
-                          className="text-xs underline"
-                        >
-                          Email to client
-                        </Link>
+                      <td className="p-2 text-right whitespace-nowrap">
+                        {canEmail && inv.client_id && (
+                          <Link
+                            to="/clients/$id"
+                            params={{ id: inv.client_id }}
+                            search={{ tab: "Messages", compose: "credit_note", ref: c.id }}
+                            className="inline-flex items-center gap-1 rounded-md border px-2 h-7 text-xs hover:bg-muted"
+                          >
+                            <Mail className="h-3.5 w-3.5" /> Email credit note
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}
