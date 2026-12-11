@@ -29,6 +29,7 @@ import { Route as AuthedHrRouteImport } from './routes/_authed/hr'
 import { Route as AuthedIctRouteImport } from './routes/_authed/ict'
 import { Route as AuthedIctServiceDeskRouteImport } from './routes/_authed/ict-service-desk'
 import { Route as AuthedOutsourcedAccountingRouteImport } from './routes/_authed/outsourced-accounting'
+import { Route as AuthedPayrollRouteImport } from './routes/_authed/payroll'
 import { Route as AuthedPayrollManagementRouteImport } from './routes/_authed/payroll-management'
 import { Route as AuthedPerformanceRouteImport } from './routes/_authed/performance'
 import { Route as AuthedQuickLinksRouteImport } from './routes/_authed/quick-links'
@@ -149,6 +150,11 @@ const AuthedOutsourcedAccountingRoute =
     path: '/outsourced-accounting',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedPayrollRoute = AuthedPayrollRouteImport.update({
+  id: '/payroll',
+  path: '/payroll',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedPayrollManagementRoute = AuthedPayrollManagementRouteImport.update({
   id: '/payroll-management',
   path: '/payroll-management',
@@ -262,6 +268,7 @@ export interface FileRoutesByFullPath {
   '/ict': typeof AuthedIctRoute
   '/ict-service-desk': typeof AuthedIctServiceDeskRoute
   '/outsourced-accounting': typeof AuthedOutsourcedAccountingRoute
+  '/payroll': typeof AuthedPayrollRoute
   '/payroll-management': typeof AuthedPayrollManagementRoute
   '/performance': typeof AuthedPerformanceRoute
   '/quick-links': typeof AuthedQuickLinksRoute
@@ -301,6 +308,7 @@ export interface FileRoutesByTo {
   '/ict': typeof AuthedIctRoute
   '/ict-service-desk': typeof AuthedIctServiceDeskRoute
   '/outsourced-accounting': typeof AuthedOutsourcedAccountingRoute
+  '/payroll': typeof AuthedPayrollRoute
   '/payroll-management': typeof AuthedPayrollManagementRoute
   '/performance': typeof AuthedPerformanceRoute
   '/quick-links': typeof AuthedQuickLinksRoute
@@ -342,6 +350,7 @@ export interface FileRoutesById {
   '/_authed/ict': typeof AuthedIctRoute
   '/_authed/ict-service-desk': typeof AuthedIctServiceDeskRoute
   '/_authed/outsourced-accounting': typeof AuthedOutsourcedAccountingRoute
+  '/_authed/payroll': typeof AuthedPayrollRoute
   '/_authed/payroll-management': typeof AuthedPayrollManagementRoute
   '/_authed/performance': typeof AuthedPerformanceRoute
   '/_authed/quick-links': typeof AuthedQuickLinksRoute
@@ -383,6 +392,7 @@ export interface FileRouteTypes {
     | '/ict'
     | '/ict-service-desk'
     | '/outsourced-accounting'
+    | '/payroll'
     | '/payroll-management'
     | '/performance'
     | '/quick-links'
@@ -422,6 +432,7 @@ export interface FileRouteTypes {
     | '/ict'
     | '/ict-service-desk'
     | '/outsourced-accounting'
+    | '/payroll'
     | '/payroll-management'
     | '/performance'
     | '/quick-links'
@@ -462,6 +473,7 @@ export interface FileRouteTypes {
     | '/_authed/ict'
     | '/_authed/ict-service-desk'
     | '/_authed/outsourced-accounting'
+    | '/_authed/payroll'
     | '/_authed/payroll-management'
     | '/_authed/performance'
     | '/_authed/quick-links'
@@ -631,6 +643,13 @@ declare module '@tanstack/react-router' {
       path: '/outsourced-accounting'
       fullPath: '/outsourced-accounting'
       preLoaderRoute: typeof AuthedOutsourcedAccountingRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/payroll': {
+      id: '/_authed/payroll'
+      path: '/payroll'
+      fullPath: '/payroll'
+      preLoaderRoute: typeof AuthedPayrollRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/payroll-management': {
@@ -842,6 +861,7 @@ interface AuthedRouteChildren {
   AuthedIctRoute: typeof AuthedIctRoute
   AuthedIctServiceDeskRoute: typeof AuthedIctServiceDeskRoute
   AuthedOutsourcedAccountingRoute: typeof AuthedOutsourcedAccountingRoute
+  AuthedPayrollRoute: typeof AuthedPayrollRoute
   AuthedPayrollManagementRoute: typeof AuthedPayrollManagementRoute
   AuthedPerformanceRoute: typeof AuthedPerformanceRoute
   AuthedQuickLinksRoute: typeof AuthedQuickLinksRoute
@@ -871,6 +891,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIctRoute: AuthedIctRoute,
   AuthedIctServiceDeskRoute: AuthedIctServiceDeskRoute,
   AuthedOutsourcedAccountingRoute: AuthedOutsourcedAccountingRoute,
+  AuthedPayrollRoute: AuthedPayrollRoute,
   AuthedPayrollManagementRoute: AuthedPayrollManagementRoute,
   AuthedPerformanceRoute: AuthedPerformanceRoute,
   AuthedQuickLinksRoute: AuthedQuickLinksRoute,
