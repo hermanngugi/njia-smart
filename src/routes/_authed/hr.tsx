@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useAuth, ROLE_LABELS, type AppRole } from "@/lib/auth";
 import { isHrManager } from "@/lib/permissions";
 import { formatDate } from "@/lib/format";
+import { PayrollRuns } from "@/components/payroll-runs";
 import { Plus, X, Download, FileText, CheckCircle2, XCircle, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authed/hr")({
@@ -18,6 +19,8 @@ export const Route = createFileRoute("/_authed/hr")({
       },
     ],
   }),
+  validateSearch: (s: Record<string, unknown>): { tab?: "payroll" } =>
+    s.tab === "payroll" ? { tab: "payroll" } : {},
   component: HrRoute,
 });
 
@@ -30,7 +33,7 @@ function HrRoute() {
   return <HrPage />;
 }
 
-type Tab = "My HR" | "Approvals" | "Staff";
+type Tab = "My HR" | "Approvals" | "Staff" | "Payroll";
 
 function money(n: number, currency = "KES") {
   return (
@@ -45,7 +48,10 @@ function HrPage() {
   const isHrMgr = isHrManager(myRoles);
   // The staff list is for HR managers; directors and admins also see leave history there.
   const seesStaff = isHrMgr || isAdmin || isDirector;
-  const [tab, setTab] = useState<Tab>(seesStaff ? "Staff" : "My HR");
+  const search0 = Route.useSearch();
+  const [tab, setTab] = useState<Tab>(
+    search0.tab === "payroll" && isAdmin ? "Payroll" : seesStaff ? "Staff" : "My HR",
+  );
   const [search, setSearch] = useState("");
   const [showHistory, setShowHistory] = useState(false);
 
@@ -155,6 +161,7 @@ function HrPage() {
     "My HR",
     ...(pendingApprovals.length ? ["Approvals" as const] : []),
     ...(seesStaff ? ["Staff" as const] : []),
+    ...(isAdmin ? ["Payroll" as const] : []),
   ];
   // Approvals disappears once the last request is decided.
   const current: Tab = tabs.includes(tab) ? tab : "My HR";
@@ -419,6 +426,8 @@ function HrPage() {
           ))}
         </div>
       )}
+
+      {current === "Payroll" && isAdmin && <PayrollRuns />}
 
       {!loading && current === "Staff" && (
         <div className="space-y-3 max-w-3xl">
