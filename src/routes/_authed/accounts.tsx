@@ -92,7 +92,7 @@ function AccountsPage() {
   );
   // Director/Admin see the whole book. Everyone else only sees invoices raised
   // on their own clients (enforced by RLS too) and never the firm-wide totals.
-  const restricted = !isAdmin;
+  const restricted = !(isAdmin || roles.includes("accountant"));
   const search = Route.useSearch();
   const [rows, setRows] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
