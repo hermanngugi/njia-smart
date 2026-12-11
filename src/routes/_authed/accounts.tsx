@@ -22,6 +22,7 @@ import { useAuth } from "@/lib/auth";
 import { ClientSelect } from "@/components/client-select";
 import { PettyCashExpenses } from "@/components/petty-cash-expenses";
 import { RecurringInvoices } from "@/components/recurring-invoices";
+import { PayrollSummary } from "@/components/payroll-summary";
 
 export const Route = createFileRoute("/_authed/accounts")({
   validateSearch: (s: Record<string, unknown>) =>
@@ -446,6 +447,7 @@ function AccountsPage() {
 
       {view === "invoices" && (
         <>
+          {isAdmin && <PayrollSummary />}
           {/* KPIs: firm-wide totals are for Director/Admin only */}
           {!restricted && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
