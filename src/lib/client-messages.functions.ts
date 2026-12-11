@@ -7,7 +7,6 @@ import { buildInvoicePdf } from "@/lib/invoice-pdf.server";
 import { buildStatementPdf } from "@/lib/statement-pdf.server";
 import { buildCreditNotePdf } from "@/lib/credit-note-pdf.server";
 import type { AppRole } from "@/lib/auth";
-import { buildCreditNotePdf } from "@/lib/credit-note-pdf.server";
 import {
   KIND_LABELS,
   LANE_BY_KIND,
@@ -15,7 +14,6 @@ import {
   RECORD_KINDS,
   allowedKinds,
   findBlanks,
-  creditNoteTemplate,
   invoiceTemplate,
   reminderTemplate,
   statementTemplate,
@@ -266,43 +264,6 @@ ${logo ? `<td valign="top" style="padding:16px 16px 0 0;width:72px"><img src="${
 </table></td></tr></table></body></html>`;
 }
 
-const CREDIT_REASON_LABELS: Record<string, string> = {
-  wrong_amount: "Wrong amount",
-  wrong_client: "Wrong client",
-  service_cancelled: "Service cancelled",
-  duplicate: "Duplicate invoice",
-  discount: "Discount / concession",
-  other: "Other",
-};
-
-/** Credit note + its invoice + client, as the PDF and the email template need them. `sb` defaults to the service client. */
-async function loadCreditNote(id: string, sb: any = db) {
-  const { data: c } = await sb.from("credit_notes").select("*").eq("id", id).maybeSingle();
-  if (!c) throw new Error("Credit note not found.");
-  const [i, cl] = await Promise.all([
-    sb.from("invoices").select("invoice_number,total,amount_paid,credited,currency").eq("id", c.invoice_id).maybeSingle(),
-    sb.from("clients").select("name").eq("id", c.client_id).maybeSingle(),
-  ]);
-  const inv = i.data;
-  if (!inv) throw new Error("Invoice not found.");
-  const currency = inv.currency || "KES";
-  return {
-    client_id: c.client_id as string,
-    pdf: {
-      creditNumber: c.credit_number as string,
-      issueDate: c.issue_date as string,
-      clientName: (cl.data?.name as string) || "Client",
-      invoiceNumber: inv.invoice_number as string,
-      invoiceTotal: Number(inv.total),
-      amount: Number(c.amount),
-      currency,
-      reasonLabel: CREDIT_REASON_LABELS[c.reason_code] ?? c.reason_code,
-      reason: c.reason as string,
-      balance: Math.max(0, Number(inv.total) - Number(inv.amount_paid || 0) - Number(inv.credited || 0)),
-    },
-  };
-}
-
 /** Messages for one client: the caller's own drafts plus everything sent. */
 export const listClientMessages = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -408,19 +369,6 @@ export const sendClientMessage = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!claimed) throw new Error("This message is already being sent.");
 
-    // A credit note email carries the credit note as a PDF.
-    let attachments: { filename: string; content: string }[] | undefined;
-    if (draft.kind === "credit_note" && draft.related_id) {
-      try {
-        const cn = await loadCreditNote(draft.related_id);
-        const pdf = await buildCreditNotePdf(cn.pdf);
-        attachments = [{ filename: `Credit note ${cn.pdf.creditNumber}.pdf`, content: Buffer.from(pdf).toString("base64") }];
-      } catch (e) {
-        await db.from("client_messages").update({ status: "draft" }).eq("id", draft.id);
-        throw new Error(`Could not build the credit note PDF: ${e instanceof Error ? e.message : "unknown error"}`);
-      }
-    }
-
     const payload: Record<string, unknown> = {
       from: `${draft.from_name} <${draft.from_address}>`,
       to: draft.to_addresses,
@@ -432,7 +380,6 @@ export const sendClientMessage = createServerFn({ method: "POST" })
         { name: "message_id", value: draft.id },
       ],
     };
-    if (attachments) payload.attachments = attachments;
     if (draft.cc_addresses?.length) payload.cc = draft.cc_addresses;
     if (draft.reply_to) payload.reply_to = draft.reply_to;
     // Resend doesn't write to the Hostinger "Sent" folder, so BCC the sender a copy for their records.
@@ -598,25 +545,6 @@ export const getMessagePrefill = createServerFn({ method: "GET" })
         }),
         related_type: "payment" as const,
         related_id: p.id as string,
-      };
-    }
-    if (data.kind === "credit_note") {
-      if (!data.ref) throw new Error("No credit note selected.");
-      const cn = await loadCreditNote(data.ref, sb);
-      if (cn.client_id !== data.client_id) throw new Error("Credit note not found.");
-      return {
-        ...creditNoteTemplate({
-          ...base,
-          creditNumber: cn.pdf.creditNumber,
-          invoiceNumber: cn.pdf.invoiceNumber,
-          issueDate: cn.pdf.issueDate,
-          amount: cn.pdf.amount,
-          currency: cn.pdf.currency,
-          reason: cn.pdf.reason,
-          balance: cn.pdf.balance,
-        }),
-        related_type: "credit_note" as const,
-        related_id: data.ref,
       };
     }
     if (data.kind === "invoice") {

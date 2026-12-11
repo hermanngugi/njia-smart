@@ -76,8 +76,8 @@ function BillsPage() {
     setSuppliers(s.data ?? []);
   }
   useEffect(() => {
-    if (isAdmin) load();
-  }, [isAdmin]);
+    if (canUse) load();
+  }, [canUse]);
 
   const owing = (b: any) => Number(b.amount) - Number(b.amount_paid);
   const requested = (b: any) =>
@@ -169,6 +169,19 @@ function BillsPage() {
     load();
   }
 
+  async function decide(p: any, approve: boolean) {
+    if (!approve && !rejectReason.trim()) return toast.error("Give a reason for rejecting");
+    const { error } = await db
+      .from("supplier_bill_payments")
+      .update(approve ? { status: "approved" } : { status: "rejected", reject_reason: rejectReason.trim() })
+      .eq("id", p.id);
+    if (error) return toast.error(error.message);
+    toast.success(approve ? "Payment approved" : "Payment rejected");
+    setRejectFor(null);
+    setRejectReason("");
+    load();
+  }
+
   if (!canUse)
     return (
       <div className="p-6 text-sm text-muted-foreground">
@@ -240,7 +253,9 @@ function BillsPage() {
                 </div>
               </div>
               <div className="font-medium">KES {money(p.amount)}</div>
-              {rejectFor === p.id ? (
+              {!isAdmin ? (
+                <span className="text-xs text-muted-foreground">Waiting for a director or admin</span>
+              ) : rejectFor === p.id ? (
                 <div className="flex items-center gap-2">
                   <input
                     autoFocus
