@@ -31,13 +31,14 @@ const TONE: Record<string, string> = {
   pending: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",
   approved: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200",
   rejected: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200",
+  flagged: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200",
 };
 const money = (n: number) =>
   "KES " +
   Number(n || 0).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
 
-type View = "petty" | "expenses" | "approve";
+type View = "petty" | "expenses" | "review";
 type Row = {
   kind: "topup" | "expense";
   id: string;
@@ -49,6 +50,8 @@ type Row = {
   paid_from?: string;
   receipt_path?: string | null;
   reject_reason?: string | null;
+  flag_reason?: string | null;
+  reviewed_at?: string | null;
   recorded_by: string;
   created_at: string;
 };
@@ -90,14 +93,13 @@ export function PettyCashExpenses() {
   const sum = (a: any[], f: (x: any) => boolean) =>
     a.filter(f).reduce((s, x) => s + Number(x.amount || 0), 0);
   const pettyExp = expenses.filter((x) => x.paid_from === "petty_cash");
-  const balance =
-    sum(topups, (x) => x.status === "approved") - sum(pettyExp, (x) => x.status === "approved");
-  const pendingOut = sum(pettyExp, (x) => x.status === "pending");
-  const pendingIn = sum(topups, (x) => x.status === "pending");
-  const spentMonth = sum(
-    pettyExp,
-    (x) => x.status === "approved" && String(x.expense_date).startsWith(month),
-  );
+  // Entries count as soon as they are recorded; flagged ones still count (the money moved) but are called out.
+  const counts = (x: any) => x.status === "approved" || x.status === "flagged";
+  const balance = sum(topups, counts) - sum(pettyExp, counts);
+  const unreviewed = (x: any) => x.status === "approved" && !x.reviewed_at;
+  const unreviewedAmt = sum(pettyExp, unreviewed) + sum(topups, unreviewed);
+  const flaggedAmt = sum(pettyExp, (x) => x.status === "flagged") + sum(topups, (x) => x.status === "flagged");
+  const spentMonth = sum(pettyExp, (x) => counts(x) && String(x.expense_date).startsWith(month));
 
   const toRow = (kind: "topup" | "expense", x: any): Row =>
     kind === "topup"
@@ -110,6 +112,8 @@ export function PettyCashExpenses() {
           title: "Top-up",
           sub: [x.source, x.notes].filter(Boolean).join(" · "),
           reject_reason: x.reject_reason,
+          flag_reason: x.flag_reason,
+          reviewed_at: x.reviewed_at,
           recorded_by: x.recorded_by,
           created_at: x.created_at,
         }
@@ -124,6 +128,8 @@ export function PettyCashExpenses() {
           paid_from: x.paid_from,
           receipt_path: x.receipt_path,
           reject_reason: x.reject_reason,
+          flag_reason: x.flag_reason,
+          reviewed_at: x.reviewed_at,
           recorded_by: x.recorded_by,
           created_at: x.created_at,
         };
@@ -147,28 +153,53 @@ export function PettyCashExpenses() {
         .map((x) => toRow("expense", x)),
     [expenses, statusFilter, month],
   );
-  const approveRows = useMemo(
+  // To review: flagged entries first, then everything recorded but not yet reviewed.
+  const reviewRows = useMemo(
     () =>
       [
-        ...topups.filter((x) => x.status === "pending").map((x) => toRow("topup", x)),
-        ...expenses.filter((x) => x.status === "pending").map((x) => toRow("expense", x)),
-      ].sort((a, b) => (a.created_at < b.created_at ? -1 : 1)),
+        ...topups.filter((x) => x.status === "flagged" || unreviewed(x)).map((x) => toRow("topup", x)),
+        ...expenses.filter((x) => x.status === "flagged" || unreviewed(x)).map((x) => toRow("expense", x)),
+      ].sort((a, b) =>
+        a.status !== b.status ? (a.status === "flagged" ? -1 : 1) : a.created_at < b.created_at ? -1 : 1,
+      ),
     [topups, expenses],
   );
 
-  async function decide(r: Row, status: "approved" | "rejected") {
-    let reason: string | null = null;
-    if (status === "rejected") {
-      reason = prompt("Why is this being rejected?")?.trim() ?? "";
-      if (!reason) return toast.error("A reason is needed to reject.");
-    }
-    const { error } = await db
-      .from(r.kind === "topup" ? "petty_cash_topups" : "office_expenses")
-      .update({ status, reject_reason: reason })
-      .eq("id", r.id);
+  const tableOf = (r: Row) => (r.kind === "topup" ? "petty_cash_topups" : "office_expenses");
+  async function flag(r: Row) {
+    const reason = prompt("What looks suspicious about this entry?")?.trim() ?? "";
+    if (!reason) return toast.error("Say what looks suspicious to flag it.");
+    const { error } = await db.from(tableOf(r)).update({ status: "flagged", flag_reason: reason }).eq("id", r.id);
     if (error) toast.error(error.message);
     else {
-      toast.success(status === "approved" ? "Approved" : "Rejected");
+      toast.success("Flagged");
+      void load();
+    }
+  }
+  async function clearFlag(r: Row) {
+    const { error } = await db.from(tableOf(r)).update({ status: "approved" }).eq("id", r.id);
+    if (error) toast.error(error.message);
+    else {
+      toast.success("Flag cleared");
+      void load();
+    }
+  }
+  async function reviewAll() {
+    const todo = reviewRows.filter((r) => r.status === "approved");
+    if (!todo.length) return;
+    if (!confirm(`Mark ${todo.length} entr${todo.length === 1 ? "y" : "ies"} as reviewed? Flagged ones stay flagged.`)) return;
+    const results = await Promise.all(
+      (["topup", "expense"] as const).map((k) => {
+        const ids = todo.filter((r) => r.kind === k).map((r) => r.id);
+        return ids.length
+          ? db.from(k === "topup" ? "petty_cash_topups" : "office_expenses").update({ status: "approved" }).in("id", ids)
+          : Promise.resolve({ error: null });
+      }),
+    );
+    const err = results.find((x: any) => x.error)?.error;
+    if (err) toast.error(err.message);
+    else {
+      toast.success("Marked as reviewed");
       void load();
     }
   }
@@ -189,15 +220,14 @@ export function PettyCashExpenses() {
       </div>
     );
 
-  const list = view === "petty" ? pettyRows : view === "expenses" ? expenseRows : approveRows;
-  const emptyText =
-    view === "approve" ? "Nothing is waiting for approval." : "Nothing recorded yet.";
+  const list = view === "petty" ? pettyRows : view === "expenses" ? expenseRows : reviewRows;
+  const emptyText = view === "review" ? "Nothing to review." : "Nothing recorded yet.";
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          The accounts team records spending; a director approves it.
+          The accounts team records each entry with a reason. A director reviews them and flags anything suspicious.
         </p>
         <div className="flex gap-2">
           {view !== "expenses" && (
@@ -223,7 +253,7 @@ export function PettyCashExpenses() {
           [
             ["petty", "Petty cash"],
             ["expenses", "Expenses"],
-            ["approve", `To approve${approveRows.length ? ` (${approveRows.length})` : ""}`],
+            ["review", `To review${reviewRows.length ? ` (${reviewRows.length})` : ""}`],
           ] as [View, string][]
         ).map(([v, label]) => (
           <button
@@ -243,8 +273,8 @@ export function PettyCashExpenses() {
           {[
             ["Balance in the box", money(balance), balance < 0 ? "text-red-600" : ""],
             ["Spent this month", money(spentMonth), ""],
-            ["Spending awaiting approval", money(pendingOut), ""],
-            ["Top-ups awaiting approval", money(pendingIn), ""],
+            ["Not yet reviewed", money(unreviewedAmt), ""],
+            ["Flagged by a director", money(flaggedAmt), flaggedAmt > 0 ? "text-red-600" : ""],
           ].map(([label, value, tone]) => (
             <div key={label} className="rounded-lg border bg-card p-4">
               <div className={`text-lg font-semibold ${tone}`}>{value}</div>
@@ -268,24 +298,23 @@ export function PettyCashExpenses() {
             className="h-9 px-2 rounded-md border bg-background text-sm"
           >
             <option value="all">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
+            <option value="approved">Recorded</option>
+            <option value="flagged">Flagged</option>
           </select>
           <span className="text-sm text-muted-foreground ml-auto">
-            Approved this month:{" "}
-            <b>
-              {money(
-                sum(
-                  expenses,
-                  (x) => x.status === "approved" && String(x.expense_date).startsWith(month),
-                ),
-              )}
-            </b>
+            Total this month:{" "}
+            <b>{money(sum(expenses, (x) => counts(x) && String(x.expense_date).startsWith(month)))}</b>
           </span>
         </div>
       )}
 
+      {view === "review" && isAdmin && reviewRows.some((r) => r.status === "approved") && (
+        <div className="flex justify-end">
+          <button onClick={() => void reviewAll()} className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm font-medium">
+            <Check className="h-4 w-4" /> Mark all as reviewed
+          </button>
+        </div>
+      )}
       <div className="rounded-lg border bg-card divide-y">
         {list.length === 0 && (
           <div className="p-8 text-center text-sm text-muted-foreground">{emptyText}</div>
@@ -307,6 +336,9 @@ export function PettyCashExpenses() {
               {r.status === "rejected" && r.reject_reason && (
                 <div className="text-xs text-red-600">Rejected: {r.reject_reason}</div>
               )}
+              {r.status === "flagged" && (
+                <div className="text-xs text-red-600">Flagged: {r.flag_reason}</div>
+              )}
             </div>
             {r.receipt_path && (
               <button
@@ -316,30 +348,30 @@ export function PettyCashExpenses() {
                 <Paperclip className="h-3.5 w-3.5" /> Receipt
               </button>
             )}
-            <span className={`px-2 py-0.5 rounded-full text-xs ${TONE[r.status]}`}>{r.status}</span>
+            <span className={`px-2 py-0.5 rounded-full text-xs ${r.status === "approved" && !r.reviewed_at ? "bg-muted text-muted-foreground" : TONE[r.status]}`}>{r.status === "approved" ? (r.reviewed_at ? "reviewed" : "recorded") : r.status}</span>
             <div
               className={`w-32 text-right font-medium ${r.kind === "topup" ? "text-emerald-700" : ""}`}
             >
               {r.kind === "topup" ? "+" : "−"} {money(r.amount)}
             </div>
             <div className="flex items-center gap-1 w-28 justify-end">
-              {isAdmin && r.status === "pending" && (
-                <>
-                  <button
-                    title="Approve"
-                    onClick={() => void decide(r, "approved")}
-                    className="h-8 w-8 inline-flex items-center justify-center rounded-md border text-emerald-700 hover:bg-emerald-50"
-                  >
-                    <Check className="h-4 w-4" />
-                  </button>
-                  <button
-                    title="Reject"
-                    onClick={() => void decide(r, "rejected")}
-                    className="h-8 w-8 inline-flex items-center justify-center rounded-md border text-red-700 hover:bg-red-50"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </>
+              {isAdmin && r.status === "approved" && (
+                <button
+                  title="Flag as suspicious"
+                  onClick={() => void flag(r)}
+                  className="px-2 h-8 inline-flex items-center rounded-md border text-xs text-red-700 hover:bg-red-50"
+                >
+                  Flag
+                </button>
+              )}
+              {isAdmin && r.status === "flagged" && (
+                <button
+                  title="Clear the flag"
+                  onClick={() => void clearFlag(r)}
+                  className="px-2 h-8 inline-flex items-center rounded-md border text-xs hover:bg-muted"
+                >
+                  Clear flag
+                </button>
               )}
               {r.status === "pending" && (isAdmin || r.recorded_by === user?.id) && (
                 <button
@@ -404,6 +436,7 @@ function EntryForm({
     const amount = Number(f.amount);
     if (!(amount > 0)) return toast.error("Enter an amount greater than zero.");
     if (kind === "expense" && !f.description.trim()) return toast.error("Say what it was for.");
+    if (kind === "topup" && !f.notes.trim()) return toast.error("Give a reason for the top-up.");
     setSaving(true);
     let error: any;
     if (kind === "topup") {
@@ -411,7 +444,7 @@ function EntryForm({
         topup_date: f.date,
         amount,
         source: f.source.trim() || null,
-        notes: f.notes.trim() || null,
+        notes: f.notes.trim(),
         recorded_by: userId,
       }));
     } else {
@@ -440,7 +473,7 @@ function EntryForm({
     }
     setSaving(false);
     if (error) return toast.error(error.message);
-    toast.success("Saved. It now waits for a director's approval.");
+    toast.success("Recorded. A director will review it.");
     onSaved();
   }
 
@@ -498,8 +531,9 @@ function EntryForm({
               />
             </div>
             <div>
-              <label className="text-xs font-medium">Notes</label>
+              <label className="text-xs font-medium">Reason *</label>
               <input
+                required
                 value={f.notes}
                 onChange={(e) => set("notes", e.target.value)}
                 className={input}

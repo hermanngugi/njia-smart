@@ -105,6 +105,7 @@ export const disconnectQboCompany = createServerFn({ method: "POST" })
     await clearQboCredentials(data.integration_id);
     await db.from("qbo_invoices").delete().eq("integration_id", data.integration_id);
     await db.from("qbo_payments").delete().eq("integration_id", data.integration_id);
+    await db.from("qbo_documents").delete().eq("integration_id", data.integration_id);
     return { ok: true };
   });
 
