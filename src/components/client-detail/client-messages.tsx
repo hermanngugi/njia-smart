@@ -188,14 +188,14 @@ export function ClientMessages({
     load();
   }, [load]);
 
-  const RECORD_BASED: Kind[] = ["receipt", "invoice", "progress_report"];
+  const RECORD_BASED: Kind[] = ["receipt", "invoice", "credit_note", "progress_report"];
 
   /** Receipts, invoices and progress reports are filled from the real payment, invoice or open work. */
   const filled = async (kind: Kind, ref: string | undefined, to: string[]) => {
     const r: any = await prefill({
       data: {
         client_id: clientId,
-        kind: kind as "receipt" | "invoice" | "progress_report",
+        kind: kind as "receipt" | "invoice" | "credit_note" | "progress_report",
         ref,
         greet: greetingName(to),
         client_name: clientName,
@@ -321,7 +321,7 @@ export function ClientMessages({
   const history = messages.filter((m) => m.status !== "draft");
   // Receipt / invoice only appear when the draft is one (they start from a payment or invoice).
   const kinds = (Object.keys(KIND_LABELS) as Kind[]).filter((k) =>
-    k === "receipt" || k === "invoice" ? draft?.kind === k : allowed.includes(k),
+    k === "receipt" || k === "invoice" || k === "credit_note" ? draft?.kind === k : allowed.includes(k),
   );
   const blanks = draft ? findBlanks(draft.subject, draft.body) : [];
 

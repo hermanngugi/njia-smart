@@ -12,6 +12,7 @@ export const MESSAGE_KINDS = [
   "onboarding",
   "invoice",
   "receipt",
+  "credit_note",
 ] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
@@ -22,6 +23,7 @@ export const KIND_LABELS: Record<MessageKind, string> = {
   onboarding: "Onboarding / formalities",
   invoice: "Invoice",
   receipt: "Receipt",
+  credit_note: "Credit note",
 };
 
 /** Which mailbox a kind is sent from. */
@@ -33,6 +35,7 @@ export const LANE_BY_KIND: Record<MessageKind, Lane> = {
   onboarding: "admin",
   invoice: "accounts",
   receipt: "accounts",
+  credit_note: "accounts",
 };
 export const LANE_LABEL: Record<Lane, string> = {
   personal: "Your own mailbox",
@@ -41,8 +44,9 @@ export const LANE_LABEL: Record<Lane, string> = {
 };
 
 /** Kinds that must point at a real record the sender can see. */
-export const RECORD_KINDS: Partial<Record<MessageKind, "payment" | "invoice">> = {
+export const RECORD_KINDS: Partial<Record<MessageKind, "payment" | "invoice" | "credit_note">> = {
   receipt: "payment",
+  credit_note: "credit_note",
   invoice: "invoice",
 };
 
@@ -67,7 +71,7 @@ export function allowedKinds(roles: AppRole[]): MessageKind[] {
   if (generalOnly) return ["general"];
   const out: MessageKind[] = ["general", "document_request", "progress_report"];
   if (has(ONBOARDING_ROLES)) out.push("onboarding");
-  if (has(ACCOUNTS_ROLES)) out.push("invoice", "receipt");
+  if (has(ACCOUNTS_ROLES)) out.push("invoice", "receipt", "credit_note");
   return MESSAGE_KINDS.filter((k) => out.includes(k));
 }
 
@@ -136,6 +140,23 @@ export function receiptTemplate(p: {
   return {
     subject: `Payment received – ${money(p.amount, p.currency)}${p.invoiceNumber ? ` (${p.invoiceNumber})` : ""}`,
     body: `${hi(p.greet)}Thank you. We confirm receipt of your payment for ${p.clientName}:\n\n${lines.map((l) => `- ${l}`).join("\n")}\n\nPlease keep this email as your acknowledgement.${bye}`,
+  };
+}
+
+export function creditNoteTemplate(p: {
+  greet: string;
+  clientName: string;
+  creditNumber: string;
+  invoiceNumber: string;
+  issueDate: string;
+  amount: number;
+  currency: string;
+  reason: string;
+  balance: number;
+}): Draft {
+  return {
+    subject: `Credit note ${p.creditNumber} – ${p.clientName}`,
+    body: `${hi(p.greet)}We have issued credit note ${p.creditNumber} against invoice ${p.invoiceNumber}. A PDF copy is attached.\n\n- Credit note: ${p.creditNumber}\n- Date: ${dateText(p.issueDate)}\n- Invoice: ${p.invoiceNumber}\n- Amount credited: ${money(p.amount, p.currency)}\n- Reason: ${p.reason}\n- ${p.balance > 0.005 ? `Balance now due on the invoice: ${money(p.balance, p.currency)}` : "Nothing further is due on this invoice."}\n\nPlease contact us if anything looks incorrect.${bye}`,
   };
 }
 

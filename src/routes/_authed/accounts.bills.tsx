@@ -40,6 +40,9 @@ function BillsPage() {
   const [newOpen, setNewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [payFor, setPayFor] = useState<string | null>(null);
+  const [pending, setPending] = useState<any[]>([]);
+  const [rejectFor, setRejectFor] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
   const [pay, setPay] = useState({ amount: 0, payment_date: today(), method: "bank", reference: "" });
   const [form, setForm] = useState({
     supplier_id: "",
@@ -54,13 +57,19 @@ function BillsPage() {
   });
 
   async function load() {
-    const [b, s] = await Promise.all([
+    const [b, s, pp] = await Promise.all([
       db
         .from("supplier_bills")
         .select("*, suppliers(name)")
         .order("due_date", { ascending: true }),
       db.from("suppliers").select("id, name").order("name"),
+      db
+        .from("supplier_bill_payments")
+        .select("*, supplier_bills(bill_number, suppliers(name))")
+        .eq("status", "pending")
+        .order("created_at"),
     ]);
+    setPending(pp.data ?? []);
     if (b.error) toast.error(b.error.message);
     setBills(b.data ?? []);
     setSuppliers(s.data ?? []);
@@ -70,6 +79,9 @@ function BillsPage() {
   }, [isAdmin]);
 
   const owing = (b: any) => Number(b.amount) - Number(b.amount_paid);
+  const requested = (b: any) =>
+    pending.filter((p) => p.bill_id === b.id).reduce((s, p) => s + Number(p.amount), 0);
+  const available = (b: any) => owing(b) - requested(b);
   const isOverdue = (b: any) => b.status !== "paid" && daysUntil(b.due_date) < 0;
 
   const kpi = useMemo(() => {
@@ -151,8 +163,21 @@ function BillsPage() {
     });
     setSaving(false);
     if (error) return toast.error(error.message);
-    toast.success(pay.amount >= owing(bill) ? "Bill marked as paid" : "Part-payment recorded");
+    toast.success("Payment sent for approval");
     setPayFor(null);
+    load();
+  }
+
+  async function decide(p: any, approve: boolean) {
+    if (!approve && !rejectReason.trim()) return toast.error("Give a reason for rejecting");
+    const { error } = await db
+      .from("supplier_bill_payments")
+      .update(approve ? { status: "approved" } : { status: "rejected", reject_reason: rejectReason.trim() })
+      .eq("id", p.id);
+    if (error) return toast.error(error.message);
+    toast.success(approve ? "Payment approved" : "Payment rejected");
+    setRejectFor(null);
+    setRejectReason("");
     load();
   }
 
@@ -210,6 +235,53 @@ function BillsPage() {
           </div>
         ))}
       </div>
+
+      {pending.length > 0 && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/20 p-4 space-y-2">
+          <div className="text-sm font-semibold">
+            Payments awaiting approval ({pending.length} · KES {money(pending.reduce((s, p) => s + Number(p.amount), 0))})
+          </div>
+          {pending.map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center gap-3 text-sm border-t pt-2">
+              <div className="flex-1 min-w-48">
+                <span className="font-mono">{p.supplier_bills?.bill_number}</span> ·{" "}
+                {p.supplier_bills?.suppliers?.name}
+                <div className="text-xs text-muted-foreground">
+                  {formatDate(p.payment_date)} · {p.method}
+                  {p.reference ? ` · ${p.reference}` : ""}
+                </div>
+              </div>
+              <div className="font-medium">KES {money(p.amount)}</div>
+              {rejectFor === p.id ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    autoFocus
+                    placeholder="Reason"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    className={`w-48 ${input}`}
+                  />
+                  <button onClick={() => decide(p, false)} className="px-3 h-8 rounded-md bg-red-600 text-white text-sm">
+                    Reject
+                  </button>
+                  <button onClick={() => setRejectFor(null)} className="px-2 h-8 text-sm text-muted-foreground">
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button onClick={() => decide(p, true)} className="px-3 h-8 rounded-md bg-primary text-primary-foreground text-sm">
+                    Approve
+                  </button>
+                  <button onClick={() => { setRejectFor(p.id); setRejectReason(""); }} className="px-3 h-8 rounded-md border text-sm">
+                    Reject
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {newOpen && (
         <form onSubmit={createBill} className="rounded-lg border bg-card p-4 grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -372,15 +444,18 @@ function BillsPage() {
                     </span>
                   </td>
                   <td className="p-2 text-right">
-                    {b.status !== "paid" && (
+                    {requested(b) > 0 && (
+                      <div className="text-xs text-amber-700 mb-1">KES {money(requested(b))} awaiting approval</div>
+                    )}
+                    {b.status !== "paid" && available(b) > 0 && (
                       <button
                         onClick={() => {
                           setPayFor(payFor === b.id ? null : b.id);
-                          setPay({ ...pay, amount: owing(b), payment_date: today(), reference: "" });
+                          setPay({ ...pay, amount: available(b), payment_date: today(), reference: "" });
                         }}
                         className="px-3 h-8 rounded-md border text-sm"
                       >
-                        Mark paid
+                        Request payment
                       </button>
                     )}
                   </td>
@@ -395,7 +470,7 @@ function BillsPage() {
                             type="number"
                             step="0.01"
                             min="0"
-                            max={owing(b)}
+                            max={available(b)}
                             value={pay.amount || ""}
                             onChange={(e) => setPay({ ...pay, amount: Number(e.target.value) })}
                             className={`block w-36 ${input}`}
@@ -434,7 +509,7 @@ function BillsPage() {
                           disabled={saving}
                           className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50"
                         >
-                          Save payment
+                          Send for approval
                         </button>
                       </form>
                     </td>

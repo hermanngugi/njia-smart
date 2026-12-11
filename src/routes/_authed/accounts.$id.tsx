@@ -810,6 +810,7 @@ function InvoiceDetail() {
                     <th className="text-left p-2">Date</th>
                     <th className="text-left p-2">Reason</th>
                     <th className="text-right p-2">Amount</th>
+                    <th className="p-2" />
                   </tr>
                 </thead>
                 <tbody>
@@ -824,6 +825,16 @@ function InvoiceDetail() {
                         <span className="text-muted-foreground"> — {c.reason}</span>
                       </td>
                       <td className="p-2 text-right text-purple-700">-{money(c.amount)}</td>
+                      <td className="p-2 text-right print:hidden">
+                        <Link
+                          to="/clients/$id"
+                          params={{ id: inv.client_id }}
+                          search={{ tab: "Messages", compose: "credit_note", ref: c.id } as any}
+                          className="text-xs underline"
+                        >
+                          Email to client
+                        </Link>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
