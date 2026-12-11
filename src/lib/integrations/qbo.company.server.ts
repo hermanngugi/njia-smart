@@ -103,7 +103,7 @@ export async function request(
 
 async function queryAll(
   connection: { id: string; external_account_id: string },
-  entity: "Invoice" | "Payment" | "Bill" | "BillPayment",
+  entity: "Invoice" | "Payment" | "Bill" | "BillPayment" | "CreditMemo" | "Purchase" | "Transfer",
 ): Promise<Json[]> {
   const out: Json[] = [];
   const pageSize = 500;
@@ -211,6 +211,99 @@ export async function syncCompany(integrationId: string) {
       .upsert(part, { onConflict: "integration_id,qbo_id" });
     if (e) throw new Error("Could not save the QuickBooks payments.");
   }
+  // Other record types (optional: a failure here must not stop the refresh).
+  const optional = (e: "Bill" | "BillPayment" | "CreditMemo" | "Purchase" | "Transfer") =>
+    queryAll(connection, e).catch(() => null as Json[] | null);
+  const [bills, billPayments, credits, purchases, transfers] = await Promise.all([
+    optional("Bill"),
+    optional("BillPayment"),
+    optional("CreditMemo"),
+    optional("Purchase"),
+    optional("Transfer"),
+  ]);
+  const base = (kind: string, r: Json) => ({
+    integration_id: integrationId,
+    kind,
+    qbo_id: String(r.Id),
+    currency: text(r.CurrencyRef?.value, 10),
+    provider_modified_at: stamp(r.MetaData?.LastUpdatedTime),
+    synced_at: startedAt,
+  });
+  const linked = (r: Json, type: string) =>
+    Array.from(
+      new Set(
+        ((r.Line ?? []) as Json[]).flatMap((l) =>
+          ((l.LinkedTxn ?? []) as Json[]).filter((t) => t.TxnType === type).map((t) => String(t.TxnId)),
+        ),
+      ),
+    );
+  const docRows = [
+    ...(bills ?? []).map((r) => ({
+      ...base("bill", r),
+      doc_number: text(r.DocNumber, 100),
+      party_name: text(r.VendorRef?.name),
+      txn_date: date(r.TxnDate),
+      due_date: date(r.DueDate),
+      total: num(r.TotalAmt),
+      balance: num(r.Balance),
+      memo: text(r.PrivateNote),
+      linked_ids: [] as string[],
+    })),
+    ...(billPayments ?? []).map((r) => ({
+      ...base("bill_payment", r),
+      doc_number: text(r.DocNumber, 100),
+      party_name: text(r.VendorRef?.name),
+      txn_date: date(r.TxnDate),
+      due_date: null,
+      total: num(r.TotalAmt),
+      balance: 0,
+      memo: text(r.PrivateNote),
+      linked_ids: linked(r, "Bill"),
+    })),
+    ...(credits ?? []).map((r) => ({
+      ...base("credit_memo", r),
+      doc_number: text(r.DocNumber, 100),
+      party_name: text(r.CustomerRef?.name),
+      txn_date: date(r.TxnDate),
+      due_date: null,
+      total: num(r.TotalAmt),
+      balance: num(r.RemainingCredit ?? r.Balance),
+      memo: text(r.PrivateNote),
+      linked_ids: [] as string[],
+    })),
+    ...(purchases ?? []).map((r) => ({
+      ...base("expense", r),
+      doc_number: text(r.DocNumber, 100),
+      party_name: text(r.EntityRef?.name) ?? text(r.AccountRef?.name),
+      txn_date: date(r.TxnDate),
+      due_date: null,
+      total: num(r.TotalAmt),
+      balance: 0,
+      memo: text(r.PrivateNote) ?? text(((r.Line ?? []) as Json[])[0]?.Description),
+      linked_ids: [] as string[],
+    })),
+    ...(transfers ?? []).map((r) => ({
+      ...base("transfer", r),
+      doc_number: null,
+      party_name: text(`${r.FromAccountRef?.name ?? "?"} → ${r.ToAccountRef?.name ?? "?"}`),
+      txn_date: date(r.TxnDate),
+      due_date: null,
+      total: num(r.Amount),
+      balance: 0,
+      memo: text(r.PrivateNote),
+      linked_ids: [] as string[],
+    })),
+  ];
+  for (const part of chunk(docRows, 500)) {
+    const { error: e } = await db.from("qbo_documents").upsert(part, { onConflict: "integration_id,kind,qbo_id" });
+    if (e) console.error("[QBO] could not save mirror documents", e.message);
+  }
+  // Only prune a kind when it was fetched this time.
+  const fetched: Record<string, Json[] | null> = { bill: bills, bill_payment: billPayments, credit_memo: credits, expense: purchases, transfer: transfers };
+  for (const [kind, rows] of Object.entries(fetched)) {
+    if (rows) await db.from("qbo_documents").delete().eq("integration_id", integrationId).eq("kind", kind).lt("synced_at", startedAt);
+  }
+
   // Anything not seen this time was deleted in QuickBooks.
   await db
     .from("qbo_invoices")
@@ -246,11 +339,7 @@ export async function syncCompany(integrationId: string) {
   };
   try {
     // Bills are optional: a company without them must not stop invoices and payments importing.
-    const [bills, billPayments] = await Promise.all([
-      queryAll(connection, "Bill").catch(() => [] as Json[]),
-      queryAll(connection, "BillPayment").catch(() => [] as Json[]),
-    ]);
-    pulled = await importFromQuickBooks(connection, invoices, payments, bills, billPayments);
+    pulled = await importFromQuickBooks(connection, invoices, payments, bills ?? [], billPayments ?? []);
   } catch (e) {
     console.error("[QBO] import failed", e instanceof Error ? e.message : e);
     pulled.skipped.push({
@@ -382,5 +471,43 @@ export async function companyOverview(integrationId: string) {
     invoices: (p.linked_invoice_ids ?? []).map((id: string) => docById.get(id) ?? id),
   }));
 
-  return { summary, invoices, missing, payments };
+  const docs = await fetchAll((a, b) =>
+    db
+      .from("qbo_documents")
+      .select("*")
+      .eq("integration_id", integrationId)
+      .order("txn_date", { ascending: false })
+      .range(a, b),
+  );
+  const today = new Date().toISOString().slice(0, 10);
+  const pick = (kind: string) =>
+    docs
+      .filter((d) => d.kind === kind)
+      .map((d) => ({
+        qbo_id: d.qbo_id as string,
+        doc_number: d.doc_number as string | null,
+        party: d.party_name as string | null,
+        txn_date: d.txn_date as string | null,
+        due_date: d.due_date as string | null,
+        total: Number(d.total),
+        balance: Number(d.balance),
+        currency: d.currency as string | null,
+        memo: d.memo as string | null,
+        linked: (d.linked_ids ?? []) as string[],
+      }));
+  const bills = pick("bill");
+  const others = {
+    bills,
+    bill_payments: pick("bill_payment"),
+    credit_memos: pick("credit_memo"),
+    expenses: pick("expense"),
+    transfers: pick("transfer"),
+    summary: {
+      bills_owed: bills.reduce((s, b) => s + b.balance, 0),
+      bills_overdue: bills.filter((b) => b.balance > 0 && b.due_date && b.due_date < today).reduce((s, b) => s + b.balance, 0),
+      credits_open: pick("credit_memo").reduce((s, c) => s + c.balance, 0),
+    },
+  };
+
+  return { summary, invoices, missing, payments, others };
 }

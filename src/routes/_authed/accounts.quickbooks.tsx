@@ -173,7 +173,7 @@ function QuickBooksPage() {
         <div>
           <h1 className="text-2xl font-bold">QuickBooks</h1>
           <p className="text-sm text-muted-foreground">
-            Invoices and payments raised in Njia Smart are sent to QuickBooks automatically, and
+            Invoices, payments, supplier bills, credit notes and petty cash raised in Njia Smart are sent to QuickBooks automatically, and
             payments or invoices entered in QuickBooks are brought back here.
           </p>
         </div>
@@ -303,6 +303,26 @@ function QuickBooksPage() {
                   money(overview.summary.overdue),
                   overview.summary.overdue > 0 ? "text-red-600" : "",
                 ],
+              ].map(([label, value, tone]) => (
+                <div key={label} className="rounded-lg border bg-card p-4">
+                  <div className={`text-lg font-semibold ${tone}`}>{value}</div>
+                  <div className="text-xs text-muted-foreground">{label}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {overview?.others && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {[
+                ["Supplier bills owed", money(overview.others.summary.bills_owed), ""],
+                [
+                  "Bills overdue",
+                  money(overview.others.summary.bills_overdue),
+                  overview.others.summary.bills_overdue > 0 ? "text-red-600" : "",
+                ],
+                ["Credit notes unused", money(overview.others.summary.credits_open), ""],
+                ["Expenses and transfers", `${overview.others.expenses.length + overview.others.transfers.length}`, ""],
               ].map(([label, value, tone]) => (
                 <div key={label} className="rounded-lg border bg-card p-4">
                   <div className={`text-lg font-semibold ${tone}`}>{value}</div>
@@ -573,6 +593,53 @@ function QuickBooksPage() {
               </details>
             </>
           )}
+
+          {overview?.others &&
+            (
+              [
+                ["Supplier bills in QuickBooks", overview.others.bills, "bill"],
+                ["Bill payments in QuickBooks", overview.others.bill_payments, "pay"],
+                ["Credit notes in QuickBooks", overview.others.credit_memos, "credit"],
+                ["Expenses in QuickBooks", overview.others.expenses, "plain"],
+                ["Transfers in QuickBooks (petty cash top-ups)", overview.others.transfers, "plain"],
+              ] as [string, any[], string][]
+            ).map(([title, rows, mode]) => (
+              <details key={title} className="bg-card border rounded-lg p-3">
+                <summary className="text-sm font-semibold cursor-pointer">
+                  {title} ({rows.length})
+                </summary>
+                <div className="h-2" />
+                {rows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">None yet.</p>
+                ) : (
+                  <div className="divide-y text-sm max-h-72 overflow-auto">
+                    {rows.slice(0, 200).map((r: any) => (
+                      <div key={r.qbo_id} className="flex flex-wrap justify-between gap-2 py-1.5">
+                        <span className="w-24 text-muted-foreground">{formatDate(r.txn_date)}</span>
+                        <span className="flex-1 min-w-[140px]">
+                          {r.party}
+                          {r.doc_number ? ` · ${r.doc_number}` : ""}
+                          {r.memo ? <span className="text-muted-foreground"> · {r.memo}</span> : null}
+                        </span>
+                        {mode === "bill" && (
+                          <span className="text-muted-foreground">
+                            {r.balance > 0
+                              ? `owing ${money(r.balance, r.currency)}${r.due_date ? ` · due ${formatDate(r.due_date)}` : ""}`
+                              : "paid"}
+                          </span>
+                        )}
+                        {mode === "credit" && (
+                          <span className="text-muted-foreground">
+                            {r.balance > 0 ? `${money(r.balance, r.currency)} unused` : "fully applied"}
+                          </span>
+                        )}
+                        <span className="font-medium">{money(r.total, r.currency)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </details>
+            ))}
 
           {isAdmin && (
             <details className="rounded-lg border bg-card p-3">

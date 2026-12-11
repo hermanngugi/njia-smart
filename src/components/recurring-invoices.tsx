@@ -48,7 +48,7 @@ export function RecurringInvoices() {
   const load = useCallback(async () => {
     const { data, error } = await db
       .from("recurring_invoices")
-      .select("*, clients(name)")
+      .select("*, clients(company_name)")
       .order("next_run");
     if (error) return toast.error(error.message);
     setRows(data ?? []);
@@ -89,7 +89,7 @@ export function RecurringInvoices() {
   async function remove(r: any) {
     if (
       !confirm(
-        `Delete the recurring invoice for ${r.clients?.name}? Invoices already raised are kept.`,
+        `Delete the recurring invoice for ${r.clients?.company_name}? Invoices already raised are kept.`,
       )
     )
       return;
@@ -100,7 +100,7 @@ export function RecurringInvoices() {
   async function generateNow(r: any) {
     if (
       !confirm(
-        `Raise a draft invoice for ${r.clients?.name} now? The next run moves forward one period.`,
+        `Raise a draft invoice for ${r.clients?.company_name} now? The next run moves forward one period.`,
       )
     )
       return;
@@ -141,7 +141,7 @@ export function RecurringInvoices() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className={`border-t ${r.active ? "" : "opacity-50"}`}>
-                <td className="p-3 font-medium">{r.clients?.name}</td>
+                <td className="p-3 font-medium">{r.clients?.company_name}</td>
                 <td className="p-3">{r.description}</td>
                 <td className="p-3 text-right">
                   {money(r.amount)}
