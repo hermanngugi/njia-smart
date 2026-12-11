@@ -89,6 +89,7 @@ const NAV: { section: string; foldable?: boolean; links: NavLink[] }[] = [
     links: [
       { to: "/accounts", label: "Accounts", icon: Wallet },
       { to: "/hr", label: "HR & Employees", icon: Contact },
+      { to: "/payroll", label: "Payroll", icon: Wallet2, adminOnly: true },
       { to: "/performance", label: "Performance", icon: Gauge, adminOnly: true },
     ],
   },
