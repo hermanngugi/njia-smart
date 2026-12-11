@@ -52,7 +52,6 @@ export const LANE_LABEL: Record<Lane, string> = {
 /** Kinds that must point at a real record the sender can see. */
 export const RECORD_KINDS: Partial<Record<MessageKind, "payment" | "invoice" | "credit_note">> = {
   receipt: "payment",
-  credit_note: "credit_note",
   invoice: "invoice",
   reminder: "invoice",
   credit_note: "credit_note",
@@ -148,23 +147,6 @@ export function receiptTemplate(p: {
   return {
     subject: `Payment received – ${money(p.amount, p.currency)}${p.invoiceNumber ? ` (${p.invoiceNumber})` : ""}`,
     body: `${hi(p.greet)}Thank you. We confirm receipt of your payment for ${p.clientName}:\n\n${lines.map((l) => `- ${l}`).join("\n")}\n\nPlease keep this email as your acknowledgement.${bye}`,
-  };
-}
-
-export function creditNoteTemplate(p: {
-  greet: string;
-  clientName: string;
-  creditNumber: string;
-  invoiceNumber: string;
-  issueDate: string;
-  amount: number;
-  currency: string;
-  reason: string;
-  balance: number;
-}): Draft {
-  return {
-    subject: `Credit note ${p.creditNumber} – ${p.clientName}`,
-    body: `${hi(p.greet)}We have issued credit note ${p.creditNumber} against invoice ${p.invoiceNumber}. A PDF copy is attached.\n\n- Credit note: ${p.creditNumber}\n- Date: ${dateText(p.issueDate)}\n- Invoice: ${p.invoiceNumber}\n- Amount credited: ${money(p.amount, p.currency)}\n- Reason: ${p.reason}\n- ${p.balance > 0.005 ? `Balance now due on the invoice: ${money(p.balance, p.currency)}` : "Nothing further is due on this invoice."}\n\nPlease contact us if anything looks incorrect.${bye}`,
   };
 }
 
