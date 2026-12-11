@@ -197,6 +197,7 @@ export function ClientMessages({
     const r: any = await prefill({
       data: {
         client_id: clientId,
+        kind: kind as "receipt" | "invoice" | "credit_note" | "progress_report",
         kind: kind as "receipt" | "invoice" | "progress_report" | "reminder" | "statement" | "credit_note",
         ref,
         greet: greetingName(to),
