@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Download, Plus, Trash2, Check } from "lucide-react";
+import { Download, Plus, Trash2, Check, Mail, FileText } from "lucide-react";
+import { getPayslipPdf, emailPayslips } from "@/lib/payroll.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { computePay, RATES } from "@/lib/payroll";
@@ -157,6 +159,44 @@ export function PayrollRuns() {
     setDirty(true);
   };
 
+  const payslipFn = useServerFn(getPayslipPdf);
+  const emailFn = useServerFn(emailPayslips);
+  const [emailed, setEmailed] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!run || run.status !== "approved") return setEmailed({});
+    db.from("payroll_payslip_emails").select("employee_id,status,sent_at").eq("run_id", run.id).then(({ data }: any) =>
+      setEmailed(Object.fromEntries((data ?? []).map((x: any) => [x.employee_id, x.status]))),
+    );
+  }, [run?.id, run?.status]);
+  async function openPayslip(employeeId: string) {
+    try {
+      const r = await payslipFn({ data: { run_id: run.id, employee_id: employeeId } });
+      const bytes = Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      a.download = r.filename;
+      a.click();
+    } catch (e: any) {
+      toast.error(e.message ?? "Could not make the payslip");
+    }
+  }
+  async function sendPayslips(only?: string) {
+    const who = only ? names[only] : `all ${rows.length} staff`;
+    if (!confirm(`Email the payslip PDF to ${who}?`)) return;
+    setBusy(true);
+    try {
+      const r = await emailFn({ data: { run_id: run.id, employee_ids: only ? [only] : undefined } });
+      if (r.failed.length) toast.error(`Sent ${r.sent}. Not sent: ${r.failed.map((f: any) => `${f.name} (${f.why})`).join("; ")}`);
+      else toast.success(`Payslips emailed (${r.sent})`);
+      const { data } = await db.from("payroll_payslip_emails").select("employee_id,status").eq("run_id", run.id);
+      setEmailed(Object.fromEntries((data ?? []).map((x: any) => [x.employee_id, x.status])));
+    } catch (e: any) {
+      toast.error(e.message ?? "Could not send");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function exportCsv() {
     const head = ["Employee", "Basic", "Allowances", "Bonus", "Gross", "NSSF (employee)", "NSSF (employer)", "SHIF", "Housing levy (employee)", "Housing levy (employer)", "Taxable pay", "PAYE", "Other deductions", "Net pay"];
     const body = rows.map(({ l, c }) => [names[l.employee_id] ?? "", l.basic, l.allowances, l.bonus, c.gross, c.nssf_ee, c.nssf_er, c.shif, c.ahl_ee, c.ahl_er, c.taxable_pay, c.paye, l.other_deductions, c.net]);
@@ -224,6 +264,9 @@ export function PayrollRuns() {
 
           <div className="flex flex-wrap gap-2 justify-end">
             <button onClick={exportCsv} className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm"><Download className="h-4 w-4" /> Export CSV</button>
+            {locked && (
+              <button disabled={busy} onClick={() => sendPayslips()} className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm disabled:opacity-50"><Mail className="h-4 w-4" /> Email all payslips</button>
+            )}
             {!locked && (
               <>
                 <button disabled={busy} onClick={discard} className="inline-flex items-center gap-2 px-3 h-9 rounded-md border text-sm text-red-700"><Trash2 className="h-4 w-4" /> Delete draft</button>
@@ -240,7 +283,7 @@ export function PayrollRuns() {
                   <th className="p-2 text-left font-medium">Employee</th>
                   <th className={th}>Basic</th><th className={th}>Allowances</th><th className={th}>Bonus</th>
                   <th className={th}>Gross</th><th className={th}>NSSF</th><th className={th}>SHIF</th>
-                  <th className={th}>Housing</th><th className={th}>PAYE</th><th className={th}>Other ded.</th><th className={th}>Net pay</th>
+                  <th className={th}>Housing</th><th className={th}>PAYE</th><th className={th}>Other ded.</th><th className={th}>Net pay</th>{locked && <th className={th}>Payslip</th>}
                 </tr>
               </thead>
               <tbody>
@@ -261,6 +304,12 @@ export function PayrollRuns() {
                       {locked ? money(l.other_deductions) : <input type="number" min="0" step="0.01" value={l.other_deductions || ""} onChange={(e) => edit(l.employee_id, { other_deductions: Number(e.target.value) })} className={input} title="Loans, advances, etc." />}
                     </td>
                     <td className="p-2 text-right font-semibold">{money(c.net)}</td>
+                    {locked && (
+                      <td className="p-2 text-right whitespace-nowrap">
+                        <button title="Download PDF" onClick={() => void openPayslip(l.employee_id)} className="p-1 hover:bg-muted rounded"><FileText className="h-4 w-4" /></button>
+                        <button title={emailed[l.employee_id] === "sent" ? "Emailed - send again" : "Email payslip"} disabled={busy} onClick={() => void sendPayslips(l.employee_id)} className={`p-1 hover:bg-muted rounded ${emailed[l.employee_id] === "sent" ? "text-emerald-600" : emailed[l.employee_id] === "failed" ? "text-red-600" : ""}`}><Mail className="h-4 w-4" /></button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

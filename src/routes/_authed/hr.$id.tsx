@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { getPayslipPdf } from "@/lib/payroll.functions";
 import { openStoredFile } from "@/lib/client-files";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -252,6 +254,21 @@ function EmployeeHrPage() {
     }
   }
 
+  const payslipFn = useServerFn(getPayslipPdf);
+  async function openGeneratedPayslip(s: any) {
+    try {
+      const { data: run } = await supabase.from("payroll_runs" as any).select("id").eq("period", s.period).maybeSingle();
+      if (!(run as any)?.id) throw new Error("This payslip has no payroll run to build from.");
+      const r = await payslipFn({ data: { run_id: (run as any).id, employee_id: s.employee_id } });
+      const bytes = Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      a.download = r.filename;
+      a.click();
+    } catch (e: any) {
+      toast.error(e.message ?? "Could not open the payslip");
+    }
+  }
   async function downloadPayslip(path: string) {
     await openStoredFile("payslips", path, 300);
   }
@@ -634,6 +651,15 @@ function EmployeeHrPage() {
                 · Gross {money(s.gross_pay, emp.salary_currency)} · Net{" "}
                 {money(s.net_pay, emp.salary_currency)}
               </div>
+              {!s.file_path && (
+                <button
+                  onClick={() => void openGeneratedPayslip(s)}
+                  className="text-primary text-xs inline-flex items-center gap-1"
+                >
+                  <Download className="h-3 w-3" />
+                  Download
+                </button>
+              )}
               {s.file_path && (
                 <button
                   onClick={() => downloadPayslip(s.file_path)}
