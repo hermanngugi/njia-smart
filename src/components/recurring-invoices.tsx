@@ -4,6 +4,7 @@ import { Pause, Play, Plus, Trash2, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ClientSelect } from "@/components/client-select";
 import { formatDate } from "@/lib/format";
+import { TaxFilingInvoices } from "@/components/tax-filing-invoices";
 
 const db = supabase as any;
 const FREQ: Record<string, string> = {
@@ -49,6 +50,7 @@ export function RecurringInvoices() {
     const { data, error } = await db
       .from("recurring_invoices")
       .select("*, clients(company_name)")
+      .is("return_type", null)
       .order("next_run");
     if (error) return toast.error(error.message);
     setRows(data ?? []);
@@ -113,6 +115,7 @@ export function RecurringInvoices() {
 
   return (
     <div className="space-y-4">
+      <TaxFilingInvoices />
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           Fixed fees are raised as drafts on the date below. Nothing is sent to the client or
