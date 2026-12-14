@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, FileText, Loader2, Lock, Upload } from "lucide-react";
+import { Check, FileText, Loader2, Lock, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -9,7 +9,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { LinkedInvoice } from "@/components/completion-invoice-dialog";
+import { CompletionInvoiceDialog, LinkedInvoice } from "@/components/completion-invoice-dialog";
 import { openClientFile } from "@/lib/client-files";
 import { formatDateTime } from "@/lib/format";
 import { filingOpenDate, isFilingOpen } from "@/lib/tax-period";
@@ -45,6 +45,7 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
   const [docs, setDocs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [notes, setNotes] = useState("");
 
   const nameOf = useCallback(
@@ -108,6 +109,23 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
     await load();
     onChanged();
     return true;
+  }
+
+  async function removeReceipt(d: any) {
+    if (!confirm(`Remove "${d.title}"? You can upload the correct file afterwards.`)) return;
+    setBusy(true);
+    const { data, error } = await db.from("documents").delete().eq("id", d.id).select("id");
+    if (error || !data || data.length === 0) {
+      setBusy(false);
+      toast.error(error?.message ?? "You do not have permission to remove this file.");
+      return;
+    }
+    // Best effort: storage deletes are admin-only, so a non-admin leaves an unlinked file behind.
+    await supabase.storage.from("client-documents").remove([d.file_path]);
+    setBusy(false);
+    toast.success("Receipt removed");
+    await load();
+    onChanged();
   }
 
   async function uploadReceipt(file: File) {
@@ -348,6 +366,15 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
                               · {formatDateTime(d.created_at)}
                             </span>
                           </button>
+                          {edit && (
+                            <button
+                              disabled={busy}
+                              onClick={() => void removeReceipt(d)}
+                              className="ml-2 inline-flex items-center gap-1 text-xs text-destructive hover:underline disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3 w-3" /> Remove
+                            </button>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -365,11 +392,15 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
                     <div className="mt-1.5">
                       <button
                         disabled={!readyToClose || busy}
-                        onClick={() => void save({ status: "filed" }, "Filing closed - ready to invoice")}
+                        onClick={() =>
+                          row.invoice_id
+                            ? void save({ status: "filed" }, "Filing closed")
+                            : setInvoiceOpen(true)
+                        }
                         className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Check className="h-4 w-4" />{" "}
-                        {row.invoice_id ? "Close filing" : "Close filing - ready to invoice"}
+                        {row.invoice_id ? "Close filing" : "Generate invoice & close filing"}
                       </button>
                       {blocker && (
                         <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
@@ -447,6 +478,19 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
         </SheetContent>
       </Sheet>
 
+      {row && (
+        <CompletionInvoiceDialog
+          open={invoiceOpen}
+          onOpenChange={setInvoiceOpen}
+          source="tax_returns"
+          sourceId={row.id}
+          clientName={row.clients?.company_name}
+          defaultDescription={`${policy?.label ?? row.return_type} filing - due ${row.due_date}`}
+          onInvoiced={async () => {
+            await save({ status: "filed" }, "Filing closed");
+          }}
+        />
+      )}
     </>
   );
 }
