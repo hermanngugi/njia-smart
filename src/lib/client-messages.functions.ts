@@ -6,6 +6,8 @@ import { getRequest } from "@tanstack/react-start/server";
 import { buildInvoicePdf } from "@/lib/invoice-pdf.server";
 import { buildStatementPdf } from "@/lib/statement-pdf.server";
 import { buildCreditNotePdf } from "@/lib/credit-note-pdf.server";
+import { buildLetterPdf } from "@/lib/letter-pdf.server";
+import { appOrigin, issueLetterToken, markLetterSent, LETTER_LINK_DAYS } from "@/lib/engagement-letters.server";
 import type { AppRole } from "@/lib/auth";
 import {
   KIND_LABELS,
@@ -18,6 +20,7 @@ import {
   reminderTemplate,
   statementTemplate,
   creditNoteTemplate,
+  engagementLetterTemplate,
   progressTemplate,
   receiptTemplate,
   type MessageKind,
@@ -47,7 +50,7 @@ const draftInput = z.object({
   subject: z.string().max(200),
   body: z.string().max(20000),
   related_type: z
-    .enum(["payment", "invoice", "tax_return", "engagement", "advisory_project", "credit_note"])
+    .enum(["payment", "invoice", "tax_return", "engagement", "advisory_project", "credit_note", "engagement_letter"])
     .nullish(),
   related_id: z.string().uuid().nullish(),
 });
@@ -99,7 +102,7 @@ async function assertCanMessage(
     if (input.related_type !== need || !input.related_id)
       throw new Error(`Open this from the ${need} so the email is filled from the real record.`);
     const { data: rec } = await ctx.supabase
-      .from(need === "payment" ? "payments" : need === "credit_note" ? "credit_notes" : "invoices")
+      .from(need === "payment" ? "payments" : need === "credit_note" ? "credit_notes" : need === "engagement_letter" ? "engagement_letters" : "invoices")
       .select("id, client_id")
       .eq("id", input.related_id)
       .maybeSingle();
@@ -405,6 +408,20 @@ export const sendClientMessage = createServerFn({ method: "POST" })
         failure = `Could not attach the statement PDF (${e instanceof Error ? e.message : "error"})`;
       }
     }
+    // Engagement letters carry the (unsigned) letter as a PDF.
+    if (draft.related_type === "engagement_letter" && draft.related_id) {
+      try {
+        const { data: lt } = await db.from("engagement_letters").select("title,body,status").eq("id", draft.related_id).maybeSingle();
+        if (!lt) throw new Error("letter not found");
+        if (lt.status === "signed" || lt.status === "cancelled") throw new Error(`letter is already ${lt.status}`);
+        const bytes = await buildLetterPdf({ title: lt.title, body: lt.body });
+        payload.attachments = [
+          { filename: `${String(lt.title).replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`, content: Buffer.from(bytes).toString("base64") },
+        ];
+      } catch (e) {
+        failure = `Could not attach the engagement letter (${e instanceof Error ? e.message : "error"})`;
+      }
+    }
     // Credit note emails carry the credit note as a PDF.
     if (draft.related_type === "credit_note" && draft.related_id) {
       try {
@@ -495,6 +512,7 @@ export const sendClientMessage = createServerFn({ method: "POST" })
       .select("*")
       .single();
     if (failure) throw new Error(`Could not send: ${failure}. Saved as failed — you can retry.`);
+    if (draft.related_type === "engagement_letter" && draft.related_id) await markLetterSent(draft.related_id, context.userId);
     return final;
   });
 
@@ -508,7 +526,7 @@ export const getMessagePrefill = createServerFn({ method: "GET" })
     z
       .object({
         client_id: z.string().uuid(),
-        kind: z.enum(["receipt", "invoice", "progress_report", "reminder", "statement", "credit_note"]),
+        kind: z.enum(["receipt", "invoice", "progress_report", "reminder", "statement", "credit_note", "engagement_letter"]),
         ref: z.string().uuid().optional(),
         greet: z.string().max(200),
         client_name: z.string().max(200),
@@ -594,6 +612,25 @@ export const getMessagePrefill = createServerFn({ method: "GET" })
         }),
         related_type: "invoice" as const,
         related_id: inv.id as string,
+      };
+    }
+    if (data.kind === "engagement_letter") {
+      if (!data.ref) throw new Error("No engagement letter selected.");
+      const { data: lt } = await sb.from("engagement_letters").select("id,client_id,title,status").eq("id", data.ref).maybeSingle();
+      if (!lt || lt.client_id !== data.client_id) throw new Error("Engagement letter not found.");
+      if (lt.status === "signed" || lt.status === "cancelled") throw new Error(`This letter is already ${lt.status}.`);
+      const { token } = await issueLetterToken(lt.id);
+      const origin = appOrigin(getRequest());
+      if (!origin) throw new Error("Could not work out the website address for the signing link.");
+      return {
+        ...engagementLetterTemplate({
+          ...base,
+          title: lt.title,
+          link: `${origin}/sign/${token}`,
+          days: LETTER_LINK_DAYS,
+        }),
+        related_type: "engagement_letter" as const,
+        related_id: lt.id as string,
       };
     }
     if (data.kind === "credit_note") {
