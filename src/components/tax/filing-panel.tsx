@@ -9,7 +9,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { CompletionInvoiceDialog, LinkedInvoice } from "@/components/completion-invoice-dialog";
+import { LinkedInvoice } from "@/components/completion-invoice-dialog";
 import { openClientFile } from "@/lib/client-files";
 import { formatDateTime } from "@/lib/format";
 import { filingOpenDate, isFilingOpen } from "@/lib/tax-period";
@@ -45,7 +45,6 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
   const [docs, setDocs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [notes, setNotes] = useState("");
 
   const nameOf = useCallback(
@@ -366,15 +365,11 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
                     <div className="mt-1.5">
                       <button
                         disabled={!readyToClose || busy}
-                        onClick={() =>
-                          row.invoice_id
-                            ? void save({ status: "filed" }, "Filing closed")
-                            : setInvoiceOpen(true)
-                        }
+                        onClick={() => void save({ status: "filed" }, "Filing closed - ready to invoice")}
                         className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Check className="h-4 w-4" />{" "}
-                        {row.invoice_id ? "Close filing" : "Generate invoice & close filing"}
+                        {row.invoice_id ? "Close filing" : "Close filing - ready to invoice"}
                       </button>
                       {blocker && (
                         <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
@@ -452,19 +447,6 @@ export function FilingPanel({ filingId, onClose, onChanged, staff, canEdit, isAd
         </SheetContent>
       </Sheet>
 
-      {row && (
-        <CompletionInvoiceDialog
-          open={invoiceOpen}
-          onOpenChange={setInvoiceOpen}
-          source="tax_returns"
-          sourceId={row.id}
-          clientName={row.clients?.company_name}
-          defaultDescription={`${policy?.label ?? row.return_type} filing - due ${row.due_date}`}
-          onInvoiced={async () => {
-            await save({ status: "filed" }, "Filing closed");
-          }}
-        />
-      )}
     </>
   );
 }

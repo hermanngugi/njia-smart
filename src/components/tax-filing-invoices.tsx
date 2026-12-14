@@ -12,7 +12,6 @@ const LABELS: Record<string, string> = {
   vat: "VAT", paye: "PAYE", corp_tax: "Corporate tax", tot: "Turnover tax", wht: "Withholding tax", rental: "Rental income", nil: "Nil return",
 };
 const label = (t: string) => LABELS[t] ?? t.replace(/_/g, " ").toUpperCase();
-const plusDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
 /**
  * Tax invoicing that follows the filings: set a fee per client and return type, raise all the draft
@@ -21,7 +20,6 @@ const plusDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString(
 export function TaxFilingInvoices() {
   const [rules, setRules] = useState<any[]>([]);
   const [filings, setFilings] = useState<any[]>([]);
-  const [until, setUntil] = useState(plusDays(45));
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,9 +30,10 @@ export function TaxFilingInvoices() {
       db.from("recurring_invoices").select("*").not("return_type", "is", null).eq("active", true),
       db
         .from("tax_returns")
-        .select("id, client_id, return_type, due_date, status, invoice_id, clients(company_name), invoices(invoice_number, status)")
-        .neq("status", "filed")
-        .order("due_date"),
+        .select("id, client_id, return_type, due_date, filed_at, status, invoice_id, clients(company_name), invoices(invoice_number, status)")
+        .eq("status", "filed")
+        .order("filed_at", { ascending: false })
+        .limit(500),
     ]);
     if (r.error || f.error) return toast.error((r.error || f.error).message);
     setRules(r.data ?? []);
@@ -55,22 +54,22 @@ export function TaxFilingInvoices() {
       .map((f) => ({ f, rule: ruleFor(f), state: f.invoice_id ? "invoiced" : ruleFor(f) ? "ready" : "nofee" }));
   }, [filings, q, ruleFor]);
   const count = (s: string) => filings.filter((f) => (f.invoice_id ? "invoiced" : ruleFor(f) ? "ready" : "nofee") === s).length;
-  const raisable = rows.filter((x) => x.state === "ready" && x.f.due_date <= until);
+  const raisable = rows.filter((x) => x.state === "ready");
 
   useEffect(() => {
     setPicked(new Set(raisable.map((x) => x.f.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filings, rules, until, q]);
+  }, [filings, rules, q]);
 
   async function raise() {
     const ids = raisable.filter((x) => picked.has(x.f.id)).map((x) => x.f.id);
     if (!ids.length) return;
     if (!confirm(`Raise ${ids.length} draft invoice${ids.length === 1 ? "" : "s"}, one per filing? Nothing is sent to clients.`)) return;
     setBusy(true);
-    const { data, error } = await db.rpc("bill_upcoming_filings", { _until: until, _ids: ids });
+    const { data, error } = await db.rpc("bill_filed_returns", { _ids: ids });
     setBusy(false);
     if (error) return toast.error(error.message);
-    toast.success(`${data} draft invoice${data === 1 ? "" : "s"} raised and linked to their filings`);
+    toast.success(`${data} draft invoice${data === 1 ? "" : "s"} raised for filed returns`);
     void load();
   }
 
@@ -121,15 +120,14 @@ export function TaxFilingInvoices() {
       <div>
         <h3 className="font-semibold">Tax filing invoices</h3>
         <p className="text-sm text-muted-foreground">
-          Every open filing should already have its invoice. Set a fee per client and return, raise the drafts for all filings in
-          one go, and when a filing is closed it is simply checked off against its invoice. Nothing is sent to clients until you
-          review it.
+          Filings are closed without invoicing. Each filed return lands here as ready to invoice; set a fee per client and
+          return, then raise the draft invoices for all of them in one go. Nothing is sent to clients until you review it.
         </p>
       </div>
       <div className="grid grid-cols-3 gap-2 text-sm">
         <div className={chip}><div className="text-lg font-semibold text-emerald-700">{count("invoiced")}</div>Invoiced</div>
-        <div className={chip}><div className="text-lg font-semibold text-amber-700">{count("ready")}</div>Fee set, not yet invoiced</div>
-        <div className={chip}><div className={`text-lg font-semibold ${count("nofee") ? "text-red-600" : ""}`}>{count("nofee")}</div>No fee set (would be missed)</div>
+        <div className={chip}><div className="text-lg font-semibold text-amber-700">{count("ready")}</div>Filed - ready to invoice</div>
+        <div className={chip}><div className={`text-lg font-semibold ${count("nofee") ? "text-red-600" : ""}`}>{count("nofee")}</div>Filed - no fee set</div>
       </div>
 
       {noFeeTypes.length > 0 && (
@@ -149,10 +147,6 @@ export function TaxFilingInvoices() {
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search client…" className="h-8 w-48 rounded-md border bg-background px-2" />
-        <label className="flex items-center gap-1 text-muted-foreground">
-          Filings due by
-          <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} className="h-8 rounded-md border bg-background px-2" />
-        </label>
         <button
           disabled={busy || !picked.size}
           onClick={raise}
@@ -173,7 +167,7 @@ export function TaxFilingInvoices() {
                   onChange={(e) => setPicked(new Set(e.target.checked ? raisable.map((x) => x.f.id) : []))}
                 />
               </th>
-              <th className="p-2">Client</th><th className="p-2">Return</th><th className="p-2">Due</th>
+              <th className="p-2">Client</th><th className="p-2">Return</th><th className="p-2">Filed</th>
               <th className="p-2 text-right">Fee</th><th className="p-2">Invoice</th>
             </tr>
           </thead>
@@ -181,7 +175,7 @@ export function TaxFilingInvoices() {
             {rows.map(({ f, rule, state }) => (
               <tr key={f.id} className="border-t">
                 <td className="p-2">
-                  {state === "ready" && f.due_date <= until && (
+                  {state === "ready" && (
                     <input
                       type="checkbox"
                       checked={picked.has(f.id)}
@@ -195,7 +189,7 @@ export function TaxFilingInvoices() {
                 </td>
                 <td className="p-2 font-medium">{f.clients?.company_name}</td>
                 <td className="p-2">{label(f.return_type)}</td>
-                <td className="p-2">{formatDate(f.due_date)}</td>
+                <td className="p-2">{formatDate(f.filed_at)}</td>
                 <td className="p-2 text-right">{rule ? money(rule.amount) : "-"}</td>
                 <td className="p-2">
                   {state === "invoiced" ? (
@@ -203,7 +197,7 @@ export function TaxFilingInvoices() {
                       <Check className="h-3.5 w-3.5" /> {f.invoices?.invoice_number} ({f.invoices?.status})
                     </Link>
                   ) : state === "ready" ? (
-                    <span className="text-amber-700">{f.due_date <= until ? "Ready to raise" : "After the date above"}</span>
+                    <span className="text-amber-700">Ready to invoice</span>
                   ) : (
                     <button onClick={() => void setOne(f)} className="text-red-600 hover:underline">No fee - set fee</button>
                   )}
@@ -211,7 +205,7 @@ export function TaxFilingInvoices() {
               </tr>
             ))}
             {rows.length === 0 && (
-              <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No open filings.</td></tr>
+              <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No filed returns yet.</td></tr>
             )}
           </tbody>
         </table>
