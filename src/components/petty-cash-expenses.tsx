@@ -203,6 +203,24 @@ export function PettyCashExpenses() {
       void load();
     }
   }
+  async function setReceipt(r: Row, file: File | null) {
+    if (r.kind !== "expense") return;
+    let path: string | null = null;
+    if (file) {
+      const ext = file.name.split(".").pop() || "bin";
+      path = `${user?.id ?? "x"}/${Date.now()}.${ext}`;
+      const up = await supabase.storage.from("expense-receipts").upload(path, file);
+      if (up.error) return toast.error(up.error.message);
+    } else if (!confirm("Remove this receipt? You can attach the right one afterwards.")) return;
+    const { data, error } = await db.from("office_expenses").update({ receipt_path: path }).eq("id", r.id).select("id");
+    if (error || !data?.length) {
+      if (path) await supabase.storage.from("expense-receipts").remove([path]);
+      return toast.error(error?.message ?? "You cannot change this receipt.");
+    }
+    if (r.receipt_path) await supabase.storage.from("expense-receipts").remove([r.receipt_path]);
+    toast.success(file ? "Receipt replaced" : "Receipt removed");
+    void load();
+  }
   async function remove(r: Row) {
     if (!confirm("Delete this pending entry?")) return;
     const { error } = await db
@@ -347,6 +365,27 @@ export function PettyCashExpenses() {
               >
                 <Paperclip className="h-3.5 w-3.5" /> Receipt
               </button>
+            )}
+            {r.kind === "expense" && r.status === "pending" && (
+              <span className="inline-flex items-center gap-2 text-xs">
+                <label className="cursor-pointer text-primary hover:underline">
+                  {r.receipt_path ? "Replace" : "Attach"}
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) void setReceipt(r, f);
+                    }}
+                  />
+                </label>
+                {r.receipt_path && (
+                  <button onClick={() => void setReceipt(r, null)} className="text-destructive hover:underline">
+                    Remove
+                  </button>
+                )}
+              </span>
             )}
             <span className={`px-2 py-0.5 rounded-full text-xs ${r.status === "approved" && !r.reviewed_at ? "bg-muted text-muted-foreground" : TONE[r.status]}`}>{r.status === "approved" ? (r.reviewed_at ? "reviewed" : "recorded") : r.status}</span>
             <div

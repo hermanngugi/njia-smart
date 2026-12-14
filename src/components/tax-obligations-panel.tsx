@@ -394,6 +394,15 @@ export function TaxObligations({
     load();
   }
 
+  async function removeDoc(doc: any) {
+    if (!confirm(`Remove "${doc.title}"? You can attach the correct file afterwards.`)) return;
+    const { data, error } = await supabase.from("documents").delete().eq("id", doc.id).select("id");
+    if (error || !data?.length) return toast.error(error?.message ?? "You cannot remove this document.");
+    await supabase.storage.from("client-documents").remove([doc.file_path]);
+    toast.success("Document removed");
+    load();
+  }
+
   async function submitUpload() {
     if (!uploadFile || !uploadFor) return;
     setUploadBusy(true);
@@ -706,14 +715,22 @@ export function TaxObligations({
                         {rowDocs.length > 0 && (
                           <div className="mt-1.5 flex flex-wrap gap-2">
                             {rowDocs.map((doc: any) => (
-                              <button
+                              <span
                                 key={doc.id}
-                                onClick={() => viewDoc(doc.file_path)}
                                 className="text-xs inline-flex items-center gap-1 px-2 py-1 rounded border bg-background hover:border-primary/60"
                               >
-                                <FileText className="h-3 w-3" />
-                                {doc.title}
-                              </button>
+                                <button onClick={() => viewDoc(doc.file_path)} className="inline-flex items-center gap-1">
+                                  <FileText className="h-3 w-3" />
+                                  {doc.title}
+                                </button>
+                                <button
+                                  title="Remove document"
+                                  onClick={() => void removeDoc(doc)}
+                                  className="text-destructive"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </span>
                             ))}
                           </div>
                         )}

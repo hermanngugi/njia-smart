@@ -245,6 +245,25 @@ function InvoiceDetail() {
       load();
     }
   }
+  async function setPaymentReceipt(pid: string, file: File | null) {
+    const p = payments.find((x) => x.id === pid);
+    if (!p) return;
+    let path: string | null = null;
+    if (file) {
+      const ext = file.name.split(".").pop() || "bin";
+      path = `${inv.id}/${Date.now()}.${ext}`;
+      const up = await supabase.storage.from("payment-receipts").upload(path, file);
+      if (up.error) return toast.error(up.error.message);
+    } else if (!confirm("Remove this receipt? You can attach the right one afterwards.")) return;
+    const { data, error } = await supabase.from("payments").update({ receipt_path: path }).eq("id", pid).select("id");
+    if (error || !data?.length) {
+      if (path) await supabase.storage.from("payment-receipts").remove([path]);
+      return toast.error(error?.message ?? "You cannot change this receipt.");
+    }
+    if (p.receipt_path) await supabase.storage.from("payment-receipts").remove([p.receipt_path]);
+    toast.success(file ? "Receipt replaced" : "Receipt removed");
+    load();
+  }
   async function delPayment(pid: string) {
     if (!confirm("Delete this payment?")) return;
     const p = payments.find((x) => x.id === pid);
@@ -763,6 +782,27 @@ function InvoiceDetail() {
                       </button>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
+                    )}
+                    {!restricted && (
+                      <span className="ml-2 inline-flex items-center gap-2 text-xs">
+                        <label className="cursor-pointer text-primary hover:underline">
+                          {p.receipt_path ? "Replace" : "Attach"}
+                          <input
+                            type="file"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              if (f) void setPaymentReceipt(p.id, f);
+                            }}
+                          />
+                        </label>
+                        {p.receipt_path && (
+                          <button onClick={() => void setPaymentReceipt(p.id, null)} className="text-destructive hover:underline">
+                            Remove
+                          </button>
+                        )}
+                      </span>
                     )}
                   </td>
                   <td className="p-2 text-right font-medium text-emerald-700">{money(p.amount)}</td>

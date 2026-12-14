@@ -377,6 +377,19 @@ function AdvisoryPage() {
     }
   }
 
+  async function deleteDocument(activityId: string, doc: any) {
+    if (!confirm(`Remove "${doc.title}"?`)) return;
+    const { data, error } = await supabase
+      .from("advisory_milestone_documents" as any)
+      .delete()
+      .eq("id", doc.id)
+      .select("id");
+    if (error || !data?.length) return toast.error(error?.message ?? "You cannot remove this document.");
+    await supabase.storage.from("client-documents").remove([doc.file_path]);
+    await loadDocs(activityId);
+    toast.success("Document removed.");
+  }
+
   async function openDocument(path: string) {
     await openStoredFile("client-documents", path, 600);
   }
@@ -734,14 +747,22 @@ function AdvisoryPage() {
                               </div>
                             ) : (
                               docs.map((doc: any) => (
-                                <button
-                                  key={doc.id}
-                                  onClick={() => openDocument(doc.file_path)}
-                                  className="w-full text-left flex items-center gap-2 text-xs p-2 rounded hover:bg-muted"
-                                >
-                                  <FileText className="h-4 w-4" />
-                                  <span className="truncate">{doc.title}</span>
-                                </button>
+                                <div key={doc.id} className="flex items-center gap-1 rounded hover:bg-muted">
+                                  <button
+                                    onClick={() => openDocument(doc.file_path)}
+                                    className="flex-1 min-w-0 text-left flex items-center gap-2 text-xs p-2"
+                                  >
+                                    <FileText className="h-4 w-4" />
+                                    <span className="truncate">{doc.title}</span>
+                                  </button>
+                                  <button
+                                    title="Remove document"
+                                    onClick={() => void deleteDocument(activity.id, doc)}
+                                    className="p-2 text-destructive"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
                               ))
                             )}
                           </div>
