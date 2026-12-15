@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Info } from "./helpers";
 import { PortalLinkButton } from "./portal-link-button";
+import { ClientTextButton } from "./client-text-button";
 import type { ClientDetailCtx } from "./use-client-detail";
 
 export function ClientHeader({ ctx }: { ctx: ClientDetailCtx }) {
@@ -98,6 +99,7 @@ export function ClientHeader({ ctx }: { ctx: ClientDetailCtx }) {
                 {(client as any).is_paused ? "Inactive" : "Active"}
               </button>
             )}
+            <ClientTextButton clientId={client.id} phone={(client as any).phone} />
             <PortalLinkButton clientId={client.id} />
             <Button variant="outline" size="sm" onClick={openEdit}>
               <Pencil className="h-3.5 w-3.5 mr-1" />
