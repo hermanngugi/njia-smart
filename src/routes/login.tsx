@@ -72,6 +72,35 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  // Two-factor step: set when the account has an authenticator app and this session is not verified yet.
+  const [mfaFactor, setMfaFactor] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+
+  async function needsMfa(): Promise<boolean> {
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.nextLevel !== "aal2" || aal.currentLevel === "aal2") return false;
+    const { data: f } = await supabase.auth.mfa.listFactors();
+    const totp = f?.totp?.[0];
+    if (!totp) return false;
+    setMfaFactor(totp.id);
+    return true;
+  }
+  async function verifyMfa(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mfaFactor) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: mfaFactor, code: mfaCode.trim() });
+      if (error) throw error;
+      toast.success("Welcome back");
+      goNext();
+    } catch (err: any) {
+      toast.error(err.message ?? "That code did not work");
+      setMfaCode("");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   // Reset flow state
   const [resetOpen, setResetOpen] = useState(false);
@@ -83,7 +112,10 @@ function LoginPage() {
   const [resetBusy, setResetBusy] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) goNext();
+    if (loading || !user) return;
+    void needsMfa().then((pending) => {
+      if (!pending) goNext();
+    });
   }, [user, loading]);
 
   async function submit(e: React.FormEvent) {
@@ -92,6 +124,7 @@ function LoginPage() {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      if (await needsMfa()) return;
       toast.success("Welcome back");
       goNext();
     } catch (err: any) {
@@ -212,6 +245,41 @@ function LoginPage() {
           <h1 className="text-2xl font-bold">Sign in</h1>
           <p className="text-sm text-muted-foreground mt-1">Access your firm's workspace.</p>
 
+          {mfaFactor ? (
+            <form onSubmit={verifyMfa} className="mt-6 space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Enter the 6-digit code from your authenticator app.
+              </p>
+              <input
+                autoFocus
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
+                className="w-full h-10 px-3 rounded-md border bg-background text-center text-lg tracking-widest"
+              />
+              <button
+                disabled={busy || mfaCode.length !== 6}
+                type="submit"
+                className="w-full h-10 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-60"
+              >
+                {busy ? "Checking…" : "Verify"}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase.auth.signOut();
+                  setMfaFactor(null);
+                  setMfaCode("");
+                }}
+                className="w-full text-xs text-muted-foreground hover:underline"
+              >
+                Use a different account
+              </button>
+            </form>
+          ) : (
           <form onSubmit={submit} className="mt-6 space-y-4">
             <div>
               <label className="text-sm font-medium">Email</label>
@@ -248,6 +316,7 @@ function LoginPage() {
               {busy ? "Please wait…" : "Sign in"}
             </button>
           </form>
+          )}
         </div>
       </div>
 

@@ -49,6 +49,7 @@ import { Route as AuthedClientsIdRouteImport } from './routes/_authed/clients/$i
 import { Route as AuthedHrIdRouteImport } from './routes/_authed/hr.$id'
 import { Route as AuthedTaxTypeRouteImport } from './routes/_authed/tax.$type'
 import { Route as AuthedTeamIdRouteImport } from './routes/_authed/team.$id'
+import { Route as ApiCronBackupRouteImport } from './routes/api/cron/backup'
 import { Route as ApiIntegrationsQboCallbackRouteImport } from './routes/api/integrations/qbo/callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -253,6 +254,11 @@ const AuthedTeamIdRoute = AuthedTeamIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AuthedTeamRoute,
 } as any)
+const ApiCronBackupRoute = ApiCronBackupRouteImport.update({
+  id: '/api/cron/backup',
+  path: '/api/cron/backup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiIntegrationsQboCallbackRoute =
   ApiIntegrationsQboCallbackRouteImport.update({
     id: '/api/integrations/qbo/callback',
@@ -299,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/hr/$id': typeof AuthedHrIdRoute
   '/tax/$type': typeof AuthedTaxTypeRoute
   '/team/$id': typeof AuthedTeamIdRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
   '/clients/': typeof AuthedClientsIndexRoute
   '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
@@ -341,6 +348,7 @@ export interface FileRoutesByTo {
   '/hr/$id': typeof AuthedHrIdRoute
   '/tax/$type': typeof AuthedTaxTypeRoute
   '/team/$id': typeof AuthedTeamIdRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
   '/clients': typeof AuthedClientsIndexRoute
   '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
@@ -385,6 +393,7 @@ export interface FileRoutesById {
   '/_authed/hr/$id': typeof AuthedHrIdRoute
   '/_authed/tax/$type': typeof AuthedTaxTypeRoute
   '/_authed/team/$id': typeof AuthedTeamIdRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
   '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
@@ -429,6 +438,7 @@ export interface FileRouteTypes {
     | '/hr/$id'
     | '/tax/$type'
     | '/team/$id'
+    | '/api/cron/backup'
     | '/clients/'
     | '/api/integrations/qbo/callback'
   fileRoutesByTo: FileRoutesByTo
@@ -471,6 +481,7 @@ export interface FileRouteTypes {
     | '/hr/$id'
     | '/tax/$type'
     | '/team/$id'
+    | '/api/cron/backup'
     | '/clients'
     | '/api/integrations/qbo/callback'
   id:
@@ -514,6 +525,7 @@ export interface FileRouteTypes {
     | '/_authed/hr/$id'
     | '/_authed/tax/$type'
     | '/_authed/team/$id'
+    | '/api/cron/backup'
     | '/_authed/clients/'
     | '/api/integrations/qbo/callback'
   fileRoutesById: FileRoutesById
@@ -526,6 +538,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   PortalTokenRoute: typeof PortalTokenRoute
   SignTokenRoute: typeof SignTokenRoute
+  ApiCronBackupRoute: typeof ApiCronBackupRoute
   ApiIntegrationsQboCallbackRoute: typeof ApiIntegrationsQboCallbackRoute
 }
 
@@ -811,6 +824,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedTeamIdRouteImport
       parentRoute: typeof AuthedTeamRoute
     }
+    '/api/cron/backup': {
+      id: '/api/cron/backup'
+      path: '/api/cron/backup'
+      fullPath: '/api/cron/backup'
+      preLoaderRoute: typeof ApiCronBackupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/integrations/qbo/callback': {
       id: '/api/integrations/qbo/callback'
       path: '/api/integrations/qbo/callback'
@@ -955,6 +975,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   PortalTokenRoute: PortalTokenRoute,
   SignTokenRoute: SignTokenRoute,
+  ApiCronBackupRoute: ApiCronBackupRoute,
   ApiIntegrationsQboCallbackRoute: ApiIntegrationsQboCallbackRoute,
 }
 export const routeTree = rootRouteImport
