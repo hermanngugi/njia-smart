@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { DataBackupCard } from "@/components/data-backup";
+import { TwoFactorCard } from "@/components/two-factor";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -130,6 +132,8 @@ function Settings() {
         <h1 className="text-2xl font-bold">Settings</h1>
         <p className="text-sm text-muted-foreground">Your profile and firm activity.</p>
       </div>
+      <TwoFactorCard />
+      {isAdmin && <DataBackupCard />}
       <div className="bg-card border rounded-lg p-5 space-y-3">
         <h2 className="font-semibold">Profile</h2>
         <div className="grid sm:grid-cols-2 gap-3">
