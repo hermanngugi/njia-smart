@@ -16,7 +16,14 @@ function AuthedLayout() {
     if (!user) {
       const next = window.location.pathname + window.location.search;
       navigate({ to: "/login", search: { next } });
+      return;
     }
+    // Signed in with a password but the authenticator code is still outstanding: finish it on the login page.
+    void supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => {
+      if (data?.nextLevel === "aal2" && data.currentLevel !== "aal2") {
+        navigate({ to: "/login", search: { next: window.location.pathname + window.location.search } });
+      }
+    });
   }, [user, loading, navigate]);
 
   if (loading || !user) {

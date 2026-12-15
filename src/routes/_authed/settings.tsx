@@ -11,6 +11,9 @@ export const Route = createFileRoute("/_authed/settings")({ component: Settings 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const CADENCES = ["monthly", "quarterly", "annual"] as const;
 
+import { BackupCard } from "@/components/backup-card";
+import { TwoFactorCard } from "@/components/two-factor-card";
+
 function Settings() {
   const { user, roles, isAdmin } = useAuth();
   const [profile, setProfile] = useState<any>(null);
@@ -130,6 +133,8 @@ function Settings() {
         <h1 className="text-2xl font-bold">Settings</h1>
         <p className="text-sm text-muted-foreground">Your profile and firm activity.</p>
       </div>
+      <TwoFactorCard />
+      {isAdmin && <BackupCard />}
       <div className="bg-card border rounded-lg p-5 space-y-3">
         <h2 className="font-semibold">Profile</h2>
         <div className="grid sm:grid-cols-2 gap-3">
