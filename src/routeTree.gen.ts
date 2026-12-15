@@ -38,6 +38,7 @@ import { Route as AuthedTasksRouteImport } from './routes/_authed/tasks'
 import { Route as AuthedTaxRouteImport } from './routes/_authed/tax'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
 import { Route as AuthedWorkRouteImport } from './routes/_authed/work'
+import { Route as PortalTokenRouteImport } from './routes/portal.$token'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AuthedAccountsIdRouteImport } from './routes/_authed/accounts.$id'
 import { Route as AuthedAccountsBillsRouteImport } from './routes/_authed/accounts.bills'
@@ -196,6 +197,11 @@ const AuthedWorkRoute = AuthedWorkRouteImport.update({
   path: '/work',
   getParentRoute: () => AuthedRoute,
 } as any)
+const PortalTokenRoute = PortalTokenRouteImport.update({
+  id: '/portal/$token',
+  path: '/portal/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignTokenRoute = SignTokenRouteImport.update({
   id: '/sign/$token',
   path: '/sign/$token',
@@ -283,6 +289,7 @@ export interface FileRoutesByFullPath {
   '/tax': typeof AuthedTaxRouteWithChildren
   '/team': typeof AuthedTeamRouteWithChildren
   '/work': typeof AuthedWorkRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
   '/accounts/bills': typeof AuthedAccountsBillsRoute
@@ -324,6 +331,7 @@ export interface FileRoutesByTo {
   '/tax': typeof AuthedTaxRouteWithChildren
   '/team': typeof AuthedTeamRouteWithChildren
   '/work': typeof AuthedWorkRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
   '/accounts/bills': typeof AuthedAccountsBillsRoute
@@ -367,6 +375,7 @@ export interface FileRoutesById {
   '/_authed/tax': typeof AuthedTaxRouteWithChildren
   '/_authed/team': typeof AuthedTeamRouteWithChildren
   '/_authed/work': typeof AuthedWorkRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/_authed/accounts/$id': typeof AuthedAccountsIdRoute
   '/_authed/accounts/bills': typeof AuthedAccountsBillsRoute
@@ -410,6 +419,7 @@ export interface FileRouteTypes {
     | '/tax'
     | '/team'
     | '/work'
+    | '/portal/$token'
     | '/sign/$token'
     | '/accounts/$id'
     | '/accounts/bills'
@@ -451,6 +461,7 @@ export interface FileRouteTypes {
     | '/tax'
     | '/team'
     | '/work'
+    | '/portal/$token'
     | '/sign/$token'
     | '/accounts/$id'
     | '/accounts/bills'
@@ -493,6 +504,7 @@ export interface FileRouteTypes {
     | '/_authed/tax'
     | '/_authed/team'
     | '/_authed/work'
+    | '/portal/$token'
     | '/sign/$token'
     | '/_authed/accounts/$id'
     | '/_authed/accounts/bills'
@@ -512,6 +524,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  PortalTokenRoute: typeof PortalTokenRoute
   SignTokenRoute: typeof SignTokenRoute
   ApiIntegrationsQboCallbackRoute: typeof ApiIntegrationsQboCallbackRoute
 }
@@ -720,6 +733,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/work'
       preLoaderRoute: typeof AuthedWorkRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/portal/$token': {
+      id: '/portal/$token'
+      path: '/portal/$token'
+      fullPath: '/portal/$token'
+      preLoaderRoute: typeof PortalTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/sign/$token': {
       id: '/sign/$token'
@@ -933,6 +953,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  PortalTokenRoute: PortalTokenRoute,
   SignTokenRoute: SignTokenRoute,
   ApiIntegrationsQboCallbackRoute: ApiIntegrationsQboCallbackRoute,
 }
