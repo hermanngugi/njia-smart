@@ -2,7 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Upload, Download, Trash2, FileText, X, Search } from "lucide-react";
+import { Upload, Download, Trash2, FileText, X, Search, Pencil, Wrench } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { DocumentsTidy } from "@/components/documents-tidy";
 import { formatDate } from "@/lib/format";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { isOnline } from "@/lib/offline/status";
@@ -51,6 +53,30 @@ function DocsPage() {
   const [preview, setPreview] = useState<{ url: string; title: string } | null>(null);
   const [search, setSearch] = useState("");
   const [filterClient, setFilterClient] = useState("");
+  const { isAdmin } = useAuth();
+  const [filterType, setFilterType] = useState("");
+  const [sort, setSort] = useState<"new" | "name">("new");
+  const [tidyOpen, setTidyOpen] = useState(false);
+  const [editing, setEditing] = useState<LibraryDocument | null>(null);
+  const [edit, setEdit] = useState({ title: "", category: "general_supporting", clientId: "", restricted: false });
+
+  function startEdit(row: LibraryDocument) {
+    setEditing(row);
+    setEdit({ title: row.title, category: row.category, clientId: row.clientId ?? "", restricted: row.confidentiality === "restricted" });
+  }
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing || !edit.title.trim()) return;
+    const { data, error } = await supabase
+      .from("documents")
+      .update({ title: edit.title.trim(), category: edit.category, client_id: edit.clientId || null, confidentiality: edit.restricted ? "restricted" : "confidential" } as any)
+      .eq("id", editing.id)
+      .select("id");
+    if (error || !data?.length) return toast.error(error?.message ?? "You cannot change this document.");
+    toast.success("Document updated.");
+    setEditing(null);
+    await load();
+  }
 
   async function load() {
     const [docsRes, clientsRes] = await Promise.all([
@@ -124,6 +150,12 @@ function DocsPage() {
     event.preventDefault();
     if (!file || busy) return;
     if (!requireOnline("Document uploads")) return;
+    const wanted = (title.trim() || file.name).toLowerCase();
+    if (
+      rows.some((r) => (r.clientId ?? "") === clientId && r.title.trim().toLowerCase() === wanted) &&
+      !window.confirm("A document called “" + (title.trim() || file.name) + "” already exists for this client. Upload another copy anyway?")
+    )
+      return;
 
     setBusy(true);
     let path: string | null = null;
@@ -305,8 +337,10 @@ function DocsPage() {
       " " +
       (TYPE_LABELS[row.category] || row.category)
     ).toLowerCase();
+    if (filterType && row.category !== filterType) return false;
     return !search.trim() || haystack.includes(search.trim().toLowerCase());
   });
+  if (sort === "name") filteredRows.sort((a, b) => a.title.localeCompare(b.title));
 
   const typeLabel = (row: LibraryDocument) =>
     TYPE_LABELS[row.category] || row.category.replaceAll("_", " ");
@@ -315,6 +349,12 @@ function DocsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Documents</h1>
+        <div className="flex items-center gap-2">
+        {isAdmin && (
+          <button type="button" onClick={() => setTidyOpen((v) => !v)} className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm hover:bg-muted">
+            <Wrench className="h-4 w-4" /> Tidy up
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setAdding(true)}
@@ -322,7 +362,9 @@ function DocsPage() {
         >
           <Upload className="h-4 w-4" /> Upload
         </button>
+        </div>
       </div>
+      {isAdmin && tidyOpen && <DocumentsTidy rows={rows} onChanged={() => void load()} />}
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="relative min-w-0 flex-1">
@@ -334,6 +376,16 @@ function DocsPage() {
             className={inputClass + " pl-9"}
           />
         </div>
+        <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className={inputClass + " sm:max-w-[11rem]"} aria-label="Filter by type">
+          <option value="">All types</option>
+          {DOCUMENT_TYPES.map(([v, l]) => (
+            <option key={v} value={v}>{l}</option>
+          ))}
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value as any)} className={inputClass + " sm:max-w-[9rem]"} aria-label="Sort">
+          <option value="new">Newest first</option>
+          <option value="name">Name A–Z</option>
+        </select>
         <ClientSelect
           value={filterClient}
           onChange={(id) => setFilterClient(id)}
@@ -384,6 +436,15 @@ function DocsPage() {
             </button>
             <button
               type="button"
+              onClick={() => startEdit(row)}
+              aria-label={"Edit " + row.title}
+              title="Rename or move"
+              className="shrink-0 rounded-md p-2 hover:bg-muted"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => void remove(row)}
               aria-label={"Delete " + row.title}
               title="Delete"
@@ -394,6 +455,30 @@ function DocsPage() {
           </li>
         ))}
       </ul>
+
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setEditing(null)}>
+          <form onSubmit={saveEdit} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-3 rounded-lg bg-card p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Edit document</h2>
+              <button type="button" onClick={() => setEditing(null)} aria-label="Close"><X className="h-4 w-4" /></button>
+            </div>
+            <input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} className={inputClass} aria-label="Name" required />
+            <select value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} className={inputClass} aria-label="Type">
+              {DOCUMENT_TYPES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+            </select>
+            <label className="block text-xs text-muted-foreground">
+              For
+              <ClientSelect value={edit.clientId} onChange={(id) => setEdit({ ...edit, clientId: id })} emptyLabel="Internal (GK)" />
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={edit.restricted} onChange={(e) => setEdit({ ...edit, restricted: e.target.checked })} />
+              Only Director/Admin can see this
+            </label>
+            <button className="h-10 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground">Save</button>
+          </form>
+        </div>
+      )}
 
       {adding && (
         <div
