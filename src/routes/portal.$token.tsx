@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { getPortal, getPortalInvoicePdf } from "@/lib/client-portal.functions";
+import { useState } from "react";
+import { getPortal, getPortalInvoicePdf, getPortalStatementPdf, uploadPortalDocument } from "@/lib/client-portal.functions";
 
 export const Route = createFileRoute("/portal/$token")({
   head: () => ({ meta: [{ title: "Client portal - G.K. Nahashon & Company" }, { name: "robots", content: "noindex" }] }),
@@ -18,13 +19,44 @@ function Portal() {
   const { token } = Route.useParams();
   const p = Route.useLoaderData() as any;
   const pdf = useServerFn(getPortalInvoicePdf);
+  const stmt = useServerFn(getPortalStatementPdf);
+  const send = useServerFn(uploadPortalDocument);
+  const [busy, setBusy] = useState(false);
+  const save = (name: string, base64: string) => {
+    const a = document.createElement("a");
+    a.href = `data:application/pdf;base64,${base64}`;
+    a.download = name;
+    a.click();
+  };
+  async function statement() {
+    try {
+      const r: any = await stmt({ data: { token } });
+      save(r.filename, r.base64);
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not create the statement");
+    }
+  }
+  async function upload(f: File) {
+    if (f.size > 6 * 1024 * 1024) return toast.error("The file is too large (6 MB maximum).");
+    setBusy(true);
+    try {
+      const base64: string = await new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+        r.onerror = () => no(new Error("Could not read the file"));
+        r.readAsDataURL(f);
+      });
+      await send({ data: { token, name: f.name, type: f.type, base64 } });
+      toast.success("Thank you, the firm has received your document.");
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not send the document");
+    }
+    setBusy(false);
+  }
   async function download(id: string) {
     try {
       const r: any = await pdf({ data: { token, invoice_id: id } });
-      const a = document.createElement("a");
-      a.href = `data:application/pdf;base64,${r.base64}`;
-      a.download = r.filename;
-      a.click();
+      save(r.filename, r.base64);
     } catch (e: any) {
       toast.error(e?.message ?? "Could not download the invoice");
     }
@@ -53,6 +85,7 @@ function Portal() {
         <p className="text-sm text-muted-foreground">Your invoices and tax filings with the firm.</p>
         <div className="mt-3 text-sm">Outstanding balance</div>
         <div className={`text-2xl font-semibold ${p.outstanding > 0 ? "text-amber-700" : "text-emerald-700"}`}>{money(p.outstanding)}</div>
+        {p.outstanding > 0 && <button onClick={() => void statement()} className="mt-2 text-sm text-primary hover:underline">Download statement (PDF)</button>}
       </div>
       <div className="rounded-lg border bg-card p-5">
         <h2 className="mb-2 font-semibold">Invoices</h2>
@@ -77,6 +110,14 @@ function Portal() {
             </tbody>
           </table>
         </div>
+      </div>
+      <div className="rounded-lg border bg-card p-5">
+        <h2 className="font-semibold">Send us a document</h2>
+        <p className="mb-2 text-sm text-muted-foreground">PDF, photo, Word or Excel, up to 6 MB. It goes straight to your file at the firm.</p>
+        <label className={`inline-block cursor-pointer rounded-md border px-3 py-2 text-sm hover:bg-muted ${busy ? "pointer-events-none opacity-60" : ""}`}>
+          {busy ? "Sending..." : "Choose a file"}
+          <input type="file" className="hidden" disabled={busy} accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
+        </label>
       </div>
       <div className="rounded-lg border bg-card p-5">
         <h2 className="mb-2 font-semibold">Tax filings</h2>
