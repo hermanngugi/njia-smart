@@ -1,5 +1,6 @@
 import { Trash2, Eye, Download } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { formatDate } from "@/lib/format";
 import { ClientAssignments } from "@/components/client-assignments";
 import { ObligationContacts } from "@/components/obligation-contacts";
@@ -8,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { TABS } from "./constants";
 import { ClientMessages } from "./client-messages";
 import { ClientContacts } from "./client-contacts";
+import { EngagementLetters } from "./engagement-letters";
+import { ClientOnboarding } from "./client-onboarding";
 import { clientDisplayName } from "@/lib/client-search";
 import { TabSection, Card, Empty, RelatedList, TaxList } from "./helpers";
 import type { ClientDetailCtx } from "./use-client-detail";
@@ -31,7 +34,11 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
     load,
   } = ctx;
   const [composeDone, setComposeDone] = useState(false);
-  const visibleTabs = TABS;
+  const [hasOnboarding, setHasOnboarding] = useState(false);
+  useEffect(() => {
+    void (supabase as any).from("client_onboarding").select("client_id").eq("client_id", id).maybeSingle().then((r: any) => setHasOnboarding(!!r.data));
+  }, [id]);
+  const visibleTabs = TABS.filter((t) => t !== "Onboarding" || hasOnboarding || tab === "Onboarding");
   return (
     <>
       <div className="flex flex-wrap gap-1 border-b">
@@ -201,6 +208,17 @@ export function ClientTabs({ ctx }: { ctx: ClientDetailCtx }) {
             </div>
           )}
         </TabSection>
+      )}
+      {tab === "Engagement" && client && <EngagementLetters clientId={id} client={client} />}
+      {tab === "Onboarding" && client && (
+        <ClientOnboarding
+          clientId={id}
+          client={client}
+          related={related}
+          obligations={obligations}
+          setTab={setTab}
+          openEdit={ctx.openEdit}
+        />
       )}
       {tab === "Messages" && (
         <ClientMessages

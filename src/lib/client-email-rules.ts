@@ -15,6 +15,7 @@ export const MESSAGE_KINDS = [
   "reminder",
   "statement",
   "credit_note",
+  "engagement_letter",
 ] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
@@ -28,6 +29,7 @@ export const KIND_LABELS: Record<MessageKind, string> = {
   reminder: "Payment reminder",
   statement: "Statement of account",
   credit_note: "Credit note",
+  engagement_letter: "Engagement letter",
 };
 
 /** Which mailbox a kind is sent from. */
@@ -42,6 +44,7 @@ export const LANE_BY_KIND: Record<MessageKind, Lane> = {
   reminder: "accounts",
   statement: "accounts",
   credit_note: "accounts",
+  engagement_letter: "personal",
 };
 export const LANE_LABEL: Record<Lane, string> = {
   personal: "Your own mailbox",
@@ -50,11 +53,12 @@ export const LANE_LABEL: Record<Lane, string> = {
 };
 
 /** Kinds that must point at a real record the sender can see. */
-export const RECORD_KINDS: Partial<Record<MessageKind, "payment" | "invoice" | "credit_note">> = {
+export const RECORD_KINDS: Partial<Record<MessageKind, "payment" | "invoice" | "credit_note" | "engagement_letter">> = {
   receipt: "payment",
   invoice: "invoice",
   reminder: "invoice",
   credit_note: "credit_note",
+  engagement_letter: "engagement_letter",
 };
 
 const ACCOUNTS_ROLES: AppRole[] = ["director", "admin", "accountant", "accounts_assistant"];
@@ -78,6 +82,7 @@ export function allowedKinds(roles: AppRole[]): MessageKind[] {
   if (generalOnly) return ["general"];
   const out: MessageKind[] = ["general", "document_request", "progress_report"];
   if (has(ONBOARDING_ROLES)) out.push("onboarding");
+  if (has(ONBOARDING_ROLES) || has(["accountant"])) out.push("engagement_letter");
   if (has(ACCOUNTS_ROLES)) out.push("invoice", "receipt", "reminder", "statement", "credit_note");
   return MESSAGE_KINDS.filter((k) => out.includes(k));
 }
@@ -206,6 +211,19 @@ export function creditNoteTemplate(p: {
         ? `The amount now outstanding on invoice ${p.invoiceNumber} is ${money(p.balanceAfter, p.currency)}.`
         : `Invoice ${p.invoiceNumber} has nothing further to pay.`
     }\n\nThe credit note is attached for your records. Please reply if anything looks different from your records.${bye}`,
+  };
+}
+
+export function engagementLetterTemplate(p: {
+  greet: string;
+  clientName: string;
+  title: string;
+  link: string;
+  days: number;
+}): Draft {
+  return {
+    subject: `${p.title} – ${p.clientName}`,
+    body: `${hi(p.greet)}Please find attached our engagement letter "${p.title}" for ${p.clientName}.\n\nKindly read it and sign it electronically using this secure link (valid for ${p.days} days):\n\n${p.link}\n\nYou only need to type your full name and confirm that you are authorised to accept the letter. A signed copy will be emailed to you if you give your email address on the page.\n\nIf you have any questions or would like anything changed before signing, reply to this email.${bye}`,
   };
 }
 

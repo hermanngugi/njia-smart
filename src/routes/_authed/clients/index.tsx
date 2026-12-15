@@ -283,12 +283,13 @@ function ClientsList() {
       if (!form.company_name?.trim()) payload.company_name = full || "Individual";
       payload.reg_number = null;
     }
-    const { error } = await supabase.from("clients").insert(payload);
+    const { data: created, error } = await supabase.from("clients").insert(payload).select("id").single();
     setBusy(false);
     if (error) toast.error(error.message);
     else {
-      toast.success("Client added");
+      toast.success("Client added. Complete the onboarding checklist.");
       setOpen(false);
+      if (created?.id) void navigate({ to: "/clients/$id", params: { id: created.id }, search: { tab: "Onboarding" } as any });
       setForm({
         client_type: "company",
         company_name: "",
