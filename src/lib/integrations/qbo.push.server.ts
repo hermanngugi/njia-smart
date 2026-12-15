@@ -592,6 +592,56 @@ async function bankAccountId(ctx: Ctx, method?: string | null): Promise<string> 
   return acct.Id;
 }
 
+/**
+ * An approved payroll run becomes one Journal Entry: salaries and the employer's share of NSSF
+ * and the housing levy are expenses; PAYE, NSSF, SHIF, the housing levy and net pay owed to
+ * staff are liabilities, cleared when the money is actually paid out.
+ */
+async function pushPayrollRun(ctx: Ctx, row: Json): Promise<string | null> {
+  const existing = row.realm_id === ctx.realm ? row.qbo_id : null;
+  if (row.action === "delete" || existing) return existing; // approved runs are locked
+  const { data: run } = await db.from("payroll_runs").select("*").eq("id", row.local_id).maybeSingle();
+  if (!run || run.status !== "approved") return null;
+  const { data: lines } = await db.from("payroll_lines").select("*").eq("run_id", run.id);
+  const sum = (f: string) => money((lines ?? []).reduce((a: number, l: Json) => a + Number(l[f] || 0), 0));
+  const gross = sum("gross");
+  const nssfEe = sum("nssf_ee");
+  const nssfEr = sum("nssf_er");
+  const ahlEe = sum("ahl_ee");
+  const ahlEr = sum("ahl_er");
+  const shif = sum("shif");
+  const paye = sum("paye");
+  const other = sum("other_deductions");
+  // Derived so the entry always balances to the cent.
+  const net = money(gross - nssfEe - shif - ahlEe - paye - other);
+  const exp = (n: string) => namedAccountId(ctx, n, { AccountType: "Expense", AccountSubType: "PayrollExpenses" });
+  const liab = (n: string) => namedAccountId(ctx, n, { AccountType: "Other Current Liability", AccountSubType: "PayrollTaxPayable" });
+  const wages = await exp("Salaries and wages");
+  const lineOf = (side: "Debit" | "Credit", account: string, amount: number, desc: string) => ({
+    DetailType: "JournalEntryLineDetail",
+    Amount: amount,
+    Description: desc,
+    JournalEntryLineDetail: { PostingType: side, AccountRef: { value: account } },
+  });
+  const L: Json[] = [lineOf("Debit", wages, gross, "Gross pay")];
+  if (nssfEr > 0) L.push(lineOf("Debit", await exp("Employer NSSF contributions"), nssfEr, "Employer NSSF"));
+  if (ahlEr > 0) L.push(lineOf("Debit", await exp("Employer housing levy"), ahlEr, "Employer housing levy"));
+  if (paye > 0) L.push(lineOf("Credit", await liab("PAYE payable"), paye, "PAYE"));
+  if (nssfEe + nssfEr > 0) L.push(lineOf("Credit", await liab("NSSF payable"), money(nssfEe + nssfEr), "NSSF (employee and employer)"));
+  if (shif > 0) L.push(lineOf("Credit", await liab("SHIF payable"), shif, "SHIF"));
+  if (ahlEe + ahlEr > 0) L.push(lineOf("Credit", await liab("Housing levy payable"), money(ahlEe + ahlEr), "Housing levy (employee and employer)"));
+  if (other > 0) L.push(lineOf("Credit", await liab("Staff deductions payable"), other, "Other staff deductions"));
+  if (net > 0) L.push(lineOf("Credit", await liab("Net salaries payable"), net, "Net pay to staff"));
+  const month = new Date(run.period).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const res = await api(ctx.conn, "POST", `journalentry?requestid=${requestId(ctx, row)}`, {
+    TxnDate: new Date(run.approved_at ?? run.period).toISOString().slice(0, 10),
+    DocNumber: `PAY-${String(run.period).slice(0, 7)}`,
+    PrivateNote: `Payroll ${month}\nNjia Smart payroll ${run.id}`,
+    Line: L,
+  });
+  return res.JournalEntry.Id;
+}
+
 async function pushBill(ctx: Ctx, row: Json): Promise<string | null> {
   const existing = row.realm_id === ctx.realm ? row.qbo_id : null;
   if (row.action === "delete") {
@@ -805,7 +855,7 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
     .from("qbo_sync_queue")
     .select("*")
     .in("status", statuses)
-    .in("local_type", ["invoice", "payment", "expense", "topup", "bill", "bill_payment", "credit_note"])
+    .in("local_type", ["invoice", "payment", "expense", "topup", "bill", "bill_payment", "credit_note", "payroll_run"])
     .order("dirty_at")
     .limit(opts.limit ?? 100);
   const stale = Date.now() - 5 * 60_000; // a push that crashed mid-way leaves rows "processing"
@@ -850,6 +900,7 @@ export async function pushPendingToQbo(opts: { retryFailed?: boolean; limit?: nu
       else if (row.local_type === "topup") qboId = await pushTopup(ctx, row);
       else if (row.local_type === "bill") qboId = await pushBill(ctx, row);
       else if (row.local_type === "bill_payment") qboId = await pushBillPayment(ctx, row);
+      else if (row.local_type === "payroll_run") qboId = await pushPayrollRun(ctx, row);
       else {
         const r = await pushCreditNote(ctx, row);
         qboId = r.id;
@@ -928,6 +979,7 @@ export async function queueExistingRecords() {
   const { data: bills } = await db.from("supplier_bills").select("id");
   const { data: billPays } = await db.from("supplier_bill_payments").select("id");
   const { data: credits } = await db.from("credit_notes").select("id");
+  const { data: payruns } = await db.from("payroll_runs").select("id").eq("status", "approved");
   const { data: exps } = await db.from("office_expenses").select("id").eq("status", "approved");
   const { data: tops } = await db.from("petty_cash_topups").select("id").eq("status", "approved");
   const now = new Date().toISOString();
@@ -939,6 +991,7 @@ export async function queueExistingRecords() {
     ...(bills ?? []).map((r: Json) => ({ local_type: "bill", local_id: r.id })),
     ...(billPays ?? []).map((r: Json) => ({ local_type: "bill_payment", local_id: r.id })),
     ...(credits ?? []).map((r: Json) => ({ local_type: "credit_note", local_id: r.id })),
+    ...(payruns ?? []).map((r: Json) => ({ local_type: "payroll_run", local_id: r.id })),
   ];
   for (let i = 0; i < rows.length; i += 500) {
     // Rows already pushed to this company keep their QuickBooks id and are updated, not duplicated.
