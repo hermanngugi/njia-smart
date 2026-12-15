@@ -606,6 +606,15 @@ function EntryForm({
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
             </label>
+            {file && (
+              <button
+                type="button"
+                onClick={() => setFile(null)}
+                className="ml-2 text-xs text-destructive hover:underline"
+              >
+                Remove file
+              </button>
+            )}
           </>
         )}
         <div className="flex justify-end gap-2 pt-2">
