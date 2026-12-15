@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { TimeEntries } from "@/components/work/time-entries";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { NotebookPen, Plus } from "lucide-react";
@@ -24,7 +25,7 @@ import { useWorkTypes } from "@/components/work/work-types";
 
 export const Route = createFileRoute("/_authed/work")({ component: WorkPage });
 
-type Tab = "log" | "review" | "targets";
+type Tab = "log" | "time" | "review" | "targets";
 const EMPTY = {
   month: "",
   logs: [] as WorkLog[],
@@ -94,14 +95,18 @@ function WorkPage() {
   const logs = current ? data.logs : [];
   const targets = current ? data.targets : [];
   const nameOf = (id: string) => data.people.find((p) => p.id === id)?.full_name ?? "Unknown";
-  // Staff only have their own entries, so they see no tabs at all.
+  // Staff see only their own entries; the Review and Targets tabs are admin-only.
   const tabs: [Tab, string][] = isAdmin
     ? [
         ["log", "My entries"],
+        ["time", "Time"],
         ["review", `Review (${data.pending.length})`],
         ["targets", "Targets"],
       ]
-    : [];
+    : [
+        ["log", "My entries"],
+        ["time", "Time"],
+      ];
 
   return (
     <div className="space-y-4">
@@ -164,6 +169,7 @@ function WorkPage() {
           <RecentSummaries userId={user.id} version={summaryVersion} />
         </>
       )}
+      {tab === "time" && <TimeEntries userId={user.id} isAdmin={isAdmin} people={data.people} />}
       {popup === "summary" && (
         <DailySummary
           userId={user.id}
