@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/react-
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { AppShell } from "@/components/app-shell";
+import { MfaGate } from "@/components/two-factor";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authed")({
@@ -57,10 +58,12 @@ function AuthedLayout() {
     );
   }
   return (
-    <AppShell>
-      <IdleSessionGuard onSignOut={signOut} />
-      <Outlet />
-    </AppShell>
+    <MfaGate>
+      <AppShell>
+        <IdleSessionGuard onSignOut={signOut} />
+        <Outlet />
+      </AppShell>
+    </MfaGate>
   );
 }
 

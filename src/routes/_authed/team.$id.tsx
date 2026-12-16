@@ -8,6 +8,7 @@ import {
   getStaffMember,
   adminUpdateStaff,
   adminResetPassword,
+  adminResetTwoFactor,
   adminSetPaused,
   adminDeleteStaff,
 } from "@/lib/admin.functions";
@@ -22,6 +23,7 @@ function MemberProfile() {
   const fetchMember = useServerFn(getStaffMember);
   const adminUpdate = useServerFn(adminUpdateStaff);
   const adminReset = useServerFn(adminResetPassword);
+  const resetTwoFactor = useServerFn(adminResetTwoFactor);
   const adminPause = useServerFn(adminSetPaused);
   const adminDelete = useServerFn(adminDeleteStaff);
 
@@ -369,6 +371,26 @@ function MemberProfile() {
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-primary" />
             <h2 className="font-semibold">Admin controls</h2>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span>Two-factor sign-in: if they lost their phone, switch it off so they can sign in and set it up again.</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                if (!confirm("Reset this person's two-factor sign-in?")) return;
+                try {
+                  const r = await resetTwoFactor({ data: { user_id: id } });
+                  toast.success(r.removed ? "Two-factor reset" : "They had no two-factor set up");
+                } catch (err: any) {
+                  toast.error(err.message);
+                }
+              }}
+              className="h-9 shrink-0 rounded-md border px-3 text-sm hover:bg-muted"
+            >
+              Reset two-factor
+            </button>
           </div>
 
           <form onSubmit={adminResetPw} className="space-y-2">

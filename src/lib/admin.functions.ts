@@ -171,6 +171,20 @@ export const adminResetPassword = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const adminResetTwoFactor = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ user_id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const { data: list, error } = await supabaseAdmin.auth.admin.mfa.listFactors({ userId: data.user_id });
+    if (error) throw new Error(error.message);
+    for (const f of list?.factors ?? []) {
+      const r = await supabaseAdmin.auth.admin.mfa.deleteFactor({ id: f.id, userId: data.user_id });
+      if (r.error) throw new Error(r.error.message);
+    }
+    return { ok: true, removed: (list?.factors ?? []).length };
+  });
+
 export const adminSetPaused = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
