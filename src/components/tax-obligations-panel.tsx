@@ -424,6 +424,18 @@ export function TaxObligations({
     setUploadFile(null);
     load();
   }
+  async function removeDoc(doc: any) {
+    if (!confirm(`Remove "${doc.title}"? You can attach the correct file afterwards.`)) return;
+    const { data, error } = await supabase.from("documents").delete().eq("id", doc.id).select("id");
+    if (error || !data || data.length === 0) {
+      toast.error(error?.message ?? "You do not have permission to remove this file.");
+      return;
+    }
+    // Best effort: storage deletes may be restricted, which only leaves an unlinked file behind.
+    await supabase.storage.from("client-documents").remove([doc.file_path]);
+    toast.success("Document removed");
+    load();
+  }
   async function viewDoc(path: string) {
     await openStoredFile("client-documents", path, 300);
   }
@@ -706,14 +718,23 @@ export function TaxObligations({
                         {rowDocs.length > 0 && (
                           <div className="mt-1.5 flex flex-wrap gap-2">
                             {rowDocs.map((doc: any) => (
-                              <button
+                              <span
                                 key={doc.id}
-                                onClick={() => viewDoc(doc.file_path)}
                                 className="text-xs inline-flex items-center gap-1 px-2 py-1 rounded border bg-background hover:border-primary/60"
                               >
-                                <FileText className="h-3 w-3" />
-                                {doc.title}
-                              </button>
+                                <button onClick={() => viewDoc(doc.file_path)} className="inline-flex items-center gap-1">
+                                  <FileText className="h-3 w-3" />
+                                  {doc.title}
+                                </button>
+                                <button
+                                  onClick={() => void removeDoc(doc)}
+                                  title="Remove this document"
+                                  aria-label={`Remove ${doc.title}`}
+                                  className="ml-1 text-destructive hover:opacity-70"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </span>
                             ))}
                           </div>
                         )}

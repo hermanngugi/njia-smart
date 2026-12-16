@@ -38,6 +38,7 @@ import { Route as AuthedTasksRouteImport } from './routes/_authed/tasks'
 import { Route as AuthedTaxRouteImport } from './routes/_authed/tax'
 import { Route as AuthedTeamRouteImport } from './routes/_authed/team'
 import { Route as AuthedWorkRouteImport } from './routes/_authed/work'
+import { Route as PortalTokenRouteImport } from './routes/portal.$token'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AuthedAccountsIdRouteImport } from './routes/_authed/accounts.$id'
 import { Route as AuthedAccountsBillsRouteImport } from './routes/_authed/accounts.bills'
@@ -48,6 +49,9 @@ import { Route as AuthedClientsIdRouteImport } from './routes/_authed/clients/$i
 import { Route as AuthedHrIdRouteImport } from './routes/_authed/hr.$id'
 import { Route as AuthedTaxTypeRouteImport } from './routes/_authed/tax.$type'
 import { Route as AuthedTeamIdRouteImport } from './routes/_authed/team.$id'
+import { Route as ApiCronBackupRouteImport } from './routes/api/cron/backup'
+import { Route as ApiTwilioInboundRouteImport } from './routes/api/twilio/inbound'
+import { Route as ApiTwilioStatusRouteImport } from './routes/api/twilio/status'
 import { Route as ApiIntegrationsQboCallbackRouteImport } from './routes/api/integrations/qbo/callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -196,6 +200,11 @@ const AuthedWorkRoute = AuthedWorkRouteImport.update({
   path: '/work',
   getParentRoute: () => AuthedRoute,
 } as any)
+const PortalTokenRoute = PortalTokenRouteImport.update({
+  id: '/portal/$token',
+  path: '/portal/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignTokenRoute = SignTokenRouteImport.update({
   id: '/sign/$token',
   path: '/sign/$token',
@@ -247,6 +256,21 @@ const AuthedTeamIdRoute = AuthedTeamIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AuthedTeamRoute,
 } as any)
+const ApiCronBackupRoute = ApiCronBackupRouteImport.update({
+  id: '/api/cron/backup',
+  path: '/api/cron/backup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTwilioInboundRoute = ApiTwilioInboundRouteImport.update({
+  id: '/api/twilio/inbound',
+  path: '/api/twilio/inbound',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTwilioStatusRoute = ApiTwilioStatusRouteImport.update({
+  id: '/api/twilio/status',
+  path: '/api/twilio/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiIntegrationsQboCallbackRoute =
   ApiIntegrationsQboCallbackRouteImport.update({
     id: '/api/integrations/qbo/callback',
@@ -283,6 +307,7 @@ export interface FileRoutesByFullPath {
   '/tax': typeof AuthedTaxRouteWithChildren
   '/team': typeof AuthedTeamRouteWithChildren
   '/work': typeof AuthedWorkRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
   '/accounts/bills': typeof AuthedAccountsBillsRoute
@@ -292,6 +317,9 @@ export interface FileRoutesByFullPath {
   '/hr/$id': typeof AuthedHrIdRoute
   '/tax/$type': typeof AuthedTaxTypeRoute
   '/team/$id': typeof AuthedTeamIdRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
+  '/api/twilio/inbound': typeof ApiTwilioInboundRoute
+  '/api/twilio/status': typeof ApiTwilioStatusRoute
   '/clients/': typeof AuthedClientsIndexRoute
   '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
@@ -324,6 +352,7 @@ export interface FileRoutesByTo {
   '/tax': typeof AuthedTaxRouteWithChildren
   '/team': typeof AuthedTeamRouteWithChildren
   '/work': typeof AuthedWorkRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/accounts/$id': typeof AuthedAccountsIdRoute
   '/accounts/bills': typeof AuthedAccountsBillsRoute
@@ -333,6 +362,9 @@ export interface FileRoutesByTo {
   '/hr/$id': typeof AuthedHrIdRoute
   '/tax/$type': typeof AuthedTaxTypeRoute
   '/team/$id': typeof AuthedTeamIdRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
+  '/api/twilio/inbound': typeof ApiTwilioInboundRoute
+  '/api/twilio/status': typeof ApiTwilioStatusRoute
   '/clients': typeof AuthedClientsIndexRoute
   '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
@@ -367,6 +399,7 @@ export interface FileRoutesById {
   '/_authed/tax': typeof AuthedTaxRouteWithChildren
   '/_authed/team': typeof AuthedTeamRouteWithChildren
   '/_authed/work': typeof AuthedWorkRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/_authed/accounts/$id': typeof AuthedAccountsIdRoute
   '/_authed/accounts/bills': typeof AuthedAccountsBillsRoute
@@ -376,6 +409,9 @@ export interface FileRoutesById {
   '/_authed/hr/$id': typeof AuthedHrIdRoute
   '/_authed/tax/$type': typeof AuthedTaxTypeRoute
   '/_authed/team/$id': typeof AuthedTeamIdRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
+  '/api/twilio/inbound': typeof ApiTwilioInboundRoute
+  '/api/twilio/status': typeof ApiTwilioStatusRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
   '/api/integrations/qbo/callback': typeof ApiIntegrationsQboCallbackRoute
 }
@@ -410,6 +446,7 @@ export interface FileRouteTypes {
     | '/tax'
     | '/team'
     | '/work'
+    | '/portal/$token'
     | '/sign/$token'
     | '/accounts/$id'
     | '/accounts/bills'
@@ -419,6 +456,9 @@ export interface FileRouteTypes {
     | '/hr/$id'
     | '/tax/$type'
     | '/team/$id'
+    | '/api/cron/backup'
+    | '/api/twilio/inbound'
+    | '/api/twilio/status'
     | '/clients/'
     | '/api/integrations/qbo/callback'
   fileRoutesByTo: FileRoutesByTo
@@ -451,6 +491,7 @@ export interface FileRouteTypes {
     | '/tax'
     | '/team'
     | '/work'
+    | '/portal/$token'
     | '/sign/$token'
     | '/accounts/$id'
     | '/accounts/bills'
@@ -460,6 +501,9 @@ export interface FileRouteTypes {
     | '/hr/$id'
     | '/tax/$type'
     | '/team/$id'
+    | '/api/cron/backup'
+    | '/api/twilio/inbound'
+    | '/api/twilio/status'
     | '/clients'
     | '/api/integrations/qbo/callback'
   id:
@@ -493,6 +537,7 @@ export interface FileRouteTypes {
     | '/_authed/tax'
     | '/_authed/team'
     | '/_authed/work'
+    | '/portal/$token'
     | '/sign/$token'
     | '/_authed/accounts/$id'
     | '/_authed/accounts/bills'
@@ -502,6 +547,9 @@ export interface FileRouteTypes {
     | '/_authed/hr/$id'
     | '/_authed/tax/$type'
     | '/_authed/team/$id'
+    | '/api/cron/backup'
+    | '/api/twilio/inbound'
+    | '/api/twilio/status'
     | '/_authed/clients/'
     | '/api/integrations/qbo/callback'
   fileRoutesById: FileRoutesById
@@ -512,7 +560,11 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  PortalTokenRoute: typeof PortalTokenRoute
   SignTokenRoute: typeof SignTokenRoute
+  ApiCronBackupRoute: typeof ApiCronBackupRoute
+  ApiTwilioInboundRoute: typeof ApiTwilioInboundRoute
+  ApiTwilioStatusRoute: typeof ApiTwilioStatusRoute
   ApiIntegrationsQboCallbackRoute: typeof ApiIntegrationsQboCallbackRoute
 }
 
@@ -721,6 +773,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedWorkRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/portal/$token': {
+      id: '/portal/$token'
+      path: '/portal/$token'
+      fullPath: '/portal/$token'
+      preLoaderRoute: typeof PortalTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sign/$token': {
       id: '/sign/$token'
       path: '/sign/$token'
@@ -790,6 +849,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/team/$id'
       preLoaderRoute: typeof AuthedTeamIdRouteImport
       parentRoute: typeof AuthedTeamRoute
+    }
+    '/api/cron/backup': {
+      id: '/api/cron/backup'
+      path: '/api/cron/backup'
+      fullPath: '/api/cron/backup'
+      preLoaderRoute: typeof ApiCronBackupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/twilio/inbound': {
+      id: '/api/twilio/inbound'
+      path: '/api/twilio/inbound'
+      fullPath: '/api/twilio/inbound'
+      preLoaderRoute: typeof ApiTwilioInboundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/twilio/status': {
+      id: '/api/twilio/status'
+      path: '/api/twilio/status'
+      fullPath: '/api/twilio/status'
+      preLoaderRoute: typeof ApiTwilioStatusRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/integrations/qbo/callback': {
       id: '/api/integrations/qbo/callback'
@@ -933,7 +1013,11 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  PortalTokenRoute: PortalTokenRoute,
   SignTokenRoute: SignTokenRoute,
+  ApiCronBackupRoute: ApiCronBackupRoute,
+  ApiTwilioInboundRoute: ApiTwilioInboundRoute,
+  ApiTwilioStatusRoute: ApiTwilioStatusRoute,
   ApiIntegrationsQboCallbackRoute: ApiIntegrationsQboCallbackRoute,
 }
 export const routeTree = rootRouteImport
